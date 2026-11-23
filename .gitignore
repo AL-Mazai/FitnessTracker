@@ -1,0 +1,35 @@
+# Dependencies and Expo caches
+node_modules/
+.expo/
+.expo-shared/
+.metro-health-check*
+
+# Build and test outputs
+dist/
+build/
+web-build/
+coverage/
+*.tsbuildinfo
+.gradle/
+.cxx/
+*.apk
+*.aab
+
+# Local environment and Android signing credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+/android/local.properties
+credentials.json
+*.jks
+*.keystore
+
+# Logs, temporary files, and OS metadata
+*.log
+*.tmp
+*.swp
+*~
+tmp/
+.DS_Store
+Thumbs.db
