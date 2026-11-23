@@ -1,0 +1,146 @@
+import { Coffee, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { colors } from '../../theme/colors';
+import { HomePanel } from './home-panel';
+
+const meals = [
+  { key: 'breakfast', label: '早餐', Icon: Sunrise, tint: '#FBF0D9', ink: '#875C1B' },
+  { key: 'lunch', label: '午餐', Icon: Sun, tint: '#FBE7D9', ink: '#934B28' },
+  { key: 'dinner', label: '晚餐', Icon: Moon, tint: '#EAE6F9', ink: '#5F4E92' },
+  { key: 'snack', label: '加餐', Icon: Coffee, tint: '#E4F1E9', ink: '#34644D' },
+] as const;
+
+export type Meal = (typeof meals)[number]['key'];
+
+export function MealCard({ onMealPress }: { onMealPress: (meal: Meal) => void }) {
+  return (
+    <HomePanel>
+      {meals.map(({ key, label, Icon, tint, ink }, index) => (
+        <Pressable
+          key={key}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}暂无食物，前往饮食记录`}
+          onPress={() => onMealPress(key)}
+          style={({ pressed }) => [
+            styles.mealLine,
+            index !== 0 && styles.separator,
+            pressed && styles.pressed,
+          ]}
+        >
+          <View className="items-center justify-center" style={[styles.mealIcon, { backgroundColor: tint }]}>
+            <Icon color={ink} size={18} strokeWidth={1.8} />
+          </View>
+          <View className="flex-1">
+            <Text style={styles.mealTitle}>{label}</Text>
+            <Text style={styles.muted}>暂无食物</Text>
+          </View>
+          <Plus color={colors.primary} size={19} strokeWidth={1.7} />
+        </Pressable>
+      ))}
+    </HomePanel>
+  );
+}
+
+const trainingMetrics = [
+  { label: '训练次数', amount: '0', unit: '次' },
+  { label: '训练时长', amount: '0', unit: '分钟' },
+  { label: '估算消耗', amount: '0', unit: 'kcal' },
+] as const;
+
+export function WorkoutCard({ onWorkoutPress }: { onWorkoutPress: () => void }) {
+  return (
+    <HomePanel>
+      <View className="gap-4">
+        <View className="flex-row flex-wrap gap-2">
+          {trainingMetrics.map(({ label, amount, unit }) => (
+            <View key={label} style={styles.metric}>
+              <Text style={styles.muted}>{label}</Text>
+              <Text style={styles.metricAmount}>{amount} <Text style={styles.muted}>{unit}</Text></Text>
+            </View>
+          ))}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="暂无训练动作，前往训练记录"
+          onPress={onWorkoutPress}
+          style={({ pressed }) => [styles.workoutAction, pressed && styles.pressed]}
+        >
+          <Dumbbell color={colors.primary} size={19} strokeWidth={1.7} />
+          <Text style={[styles.muted, styles.workoutSummary]}>暂无训练动作</Text>
+          <Text style={styles.actionLabel}>前往记录</Text>
+        </Pressable>
+      </View>
+    </HomePanel>
+  );
+}
+
+const balanceMetrics = [
+  { label: '饮食摄入', amount: '0 kcal' },
+  { label: '估算运动消耗', amount: '0 kcal' },
+  { label: '估算全天总消耗', amount: '待完善' },
+  { label: '热量盈余或缺口', amount: '待完善' },
+] as const;
+
+export function EnergyBalanceCard() {
+  return (
+    <HomePanel>
+      {balanceMetrics.map(({ label, amount }, index) => (
+        <View key={label} style={[styles.energyLine, index !== 0 && styles.separator]}>
+          <Text style={styles.energyLabel}>{label}</Text>
+          <Text style={styles.energyAmount}>{amount}</Text>
+        </View>
+      ))}
+      <Text style={styles.balanceNote}>完善身体资料后可估算全天消耗及收支。</Text>
+    </HomePanel>
+  );
+}
+
+const styles = StyleSheet.create({
+  mealLine: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 2,
+    paddingVertical: 7,
+  },
+  mealIcon: { width: 38, height: 38, borderRadius: 12 },
+  mealTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  muted: { color: colors.muted, fontSize: 12 },
+  separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  pressed: { opacity: 0.62 },
+  metric: {
+    flexBasis: 84,
+    flexGrow: 1,
+    borderRadius: 13,
+    paddingHorizontal: 9,
+    paddingVertical: 9,
+    backgroundColor: colors.background,
+  },
+  metricAmount: {
+    color: colors.text,
+    fontSize: 20,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  workoutAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  workoutSummary: { flex: 1 },
+  actionLabel: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+  energyLine: {
+    minHeight: 42,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+  },
+  energyLabel: { color: colors.text, fontSize: 14, flexShrink: 1 },
+  energyAmount: {
+    color: colors.muted,
+    fontSize: 14,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  balanceNote: { marginTop: 8, color: colors.muted, fontSize: 12 },
+});

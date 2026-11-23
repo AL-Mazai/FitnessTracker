@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "FitnessTracker",
+    "slug": "fitness-tracker",
+    "scheme": "fitnesstracker",
+    "version": "0.1.0",
+    "platforms": ["android", "web"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F3F6F3",
+    "android": {
+      "package": "com.fitnesstracker.app"
+    },
+    "plugins": ["expo-router"]
+  }
+}
