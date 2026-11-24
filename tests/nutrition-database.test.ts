@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+
+import { builtinFoods } from '../src/database/food-seed.ts';
+import { DATABASE_VERSION, initializeDatabase } from '../src/database/initialize.ts';
+import { createNutritionRepository } from '../src/database/nutrition-data.ts';
+import type { NutritionDatabase } from '../src/database/sqlite-types.ts';
+import { calculateNutrition, emptyGoals, mealTypes } from '../src/domain/nutrition.ts';
+
+function adapter(database: DatabaseSync): NutritionDatabase {
+  return {
+    async execAsync(sql) {
+      database.exec(sql);
+    },
+    async runAsync(sql, params) {
+      return { changes: Number(database.prepare(sql).run(...params).changes) };
+    },
+    async getFirstAsync<Row>(sql: string, params: Parameters<NutritionDatabase['getFirstAsync']>[1]) {
+      const row = database.prepare(sql).get(...params);
+      return row ? { ...row } as Row : null;
+    },
+    async getAllAsync<Row>(sql: string, params: Parameters<NutritionDatabase['getAllAsync']>[1]) {
+      return database.prepare(sql).all(...params).map((row) => ({ ...row }) as Row);
+    },
+  };
+}
+
+const today = '2025-03-10';
+const yesterday = '2025-03-09';
+const testTime = new Date(2025, 2, 10, 12);
+const per100g = { kcal: 128.4, proteinG: 7.25, carbG: 14.2, fatG: 4.21 };
+
+test('migration seeds a new file, and reopen retains custom foods, favorites, and all four meals', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fitness-tracker-sqlite-'));
+  let database: DatabaseSync | null = null;
+  try {
+    database = new DatabaseSync(join(dir, 'fitness-tracker.db'));
+    const db = adapter(database);
+    await initializeDatabase(db);
+    const repo = createNutritionRepository(async () => db, () => testTime);
+    assert.equal((await repo.searchFoods('', false)).length, builtinFoods.length);
+    assert.deepEqual(await repo.searchFoods('', true), []);
+    assert.ok((await repo.searchFoods('鸡胸肉', false)).length > 0);
+    assert.ok((await repo.searchFoods('%', false)).every((food) => food.name.includes('%')));
+
+    const custom = await repo.saveCustomFood({ name: '  Meal 30%  ', per100g });
+    assert.match(custom.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(custom.name, 'Meal 30%');
+    assert.deepEqual(await repo.searchFoods('MEAL 30%', false), [custom]);
+    await repo.setFoodFavorite(custom.id, true);
+    await repo.setFoodFavorite(builtinFoods[0].id, true);
+    await Promise.all(mealTypes.map((mealType) => repo.saveMeal({
+      localDate: today,
+      mealType,
+      foodId: custom.id,
+      portionG: 27.125,
+    })));
+
+    database.close();
+    database = null;
+    database = new DatabaseSync(join(dir, 'fitness-tracker.db'));
+    const reopened = adapter(database);
+    await initializeDatabase(reopened);
+    assert.equal(
+      (await reopened.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version,
+      DATABASE_VERSION,
+    );
+    const restored = createNutritionRepository(async () => reopened, () => testTime);
+    const favorites = await restored.searchFoods('', true);
+    assert.deepEqual(new Set(favorites.map((food) => food.id)), new Set([custom.id, builtinFoods[0].id]));
+    assert.equal((await restored.searchFoods('', false)).length, builtinFoods.length + 1);
+    await restored.setFoodFavorite(custom.id, false);
+    assert.deepEqual((await restored.searchFoods('', true)).map((food) => food.id), [builtinFoods[0].id]);
+    const daily = await restored.getDailyIntake(today);
+    assert.deepEqual(new Set(daily.meals.map((meal) => meal.mealType)), new Set(mealTypes));
+    for (const meal of daily.meals) {
+      assert.deepEqual(meal.per100g, per100g);
+      assert.deepEqual(meal.nutrition, calculateNutrition(per100g, 27.125));
+    }
+    assert.equal(daily.nutrition.kcal, daily.meals[0].nutrition.kcal * 4);
+    assert.deepEqual((await restored.getDailyIntake(yesterday)).meals, []);
+  } finally {
+    database?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('historical meal snapshots survive food edits and removal, and change only when selecting another food', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db);
+  const repo = createNutritionRepository(async () => db, () => testTime);
+  const food = await repo.saveCustomFood({ name: '原食物', per100g });
+  await repo.saveMeal({
+    localDate: yesterday, mealType: 'breakfast', foodId: food.id, portionG: 150.5,
+  });
+  const [original] = (await repo.getDailyIntake(yesterday)).meals;
+  assert.equal(original.foodName, '原食物');
+  assert.deepEqual(original.nutrition, calculateNutrition(per100g, 150.5));
+
+  const changed = { ...per100g, kcal: 200 };
+  await repo.saveCustomFood({ name: '新版食物', per100g: changed }, food.id);
+  assert.deepEqual((await repo.getDailyIntake(yesterday)).meals, [original]);
+
+  await repo.saveMeal({
+    id: original.id, localDate: yesterday, mealType: 'snack', portionG: 30.25, foodId: food.id,
+  });
+  const [reweighed] = (await repo.getDailyIntake(yesterday)).meals;
+  assert.equal(reweighed.foodName, '原食物');
+  assert.equal(reweighed.mealType, 'snack');
+  assert.deepEqual(reweighed.nutrition, calculateNutrition(per100g, 30.25));
+
+  await db.runAsync('DELETE FROM foods WHERE id = ?', [food.id]);
+  assert.deepEqual((await repo.getDailyIntake(yesterday)).meals, [{ ...reweighed, foodId: null }]);
+  const replacement = builtinFoods[0];
+  await repo.saveMeal({
+    id: original.id, localDate: today, mealType: 'lunch', foodId: replacement.id, portionG: 50,
+  });
+  assert.deepEqual((await repo.getDailyIntake(yesterday)).meals, []);
+  const [moved] = (await repo.getDailyIntake(today)).meals;
+  assert.equal(moved.foodName, replacement.name);
+  assert.deepEqual(moved.nutrition, calculateNutrition(replacement.per100g, 50));
+  await repo.deleteMeal(original.id);
+  assert.deepEqual((await repo.getDailyIntake(today)).meals, []);
+  assert.equal((await repo.getDailyIntake(today)).nutrition.kcal, 0);
+});
+
+test('today uses the profile goals, historical days retain snapshots, and water supports edits and deletion', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db);
+  let current = new Date(2025, 2, 9, 12);
+  const repo = createNutritionRepository(async () => db, () => current);
+  const originalGoals = { kcal: 1850, proteinG: 125, carbG: 210, fatG: null, waterMl: 2000 };
+  const revisedGoals = { ...originalGoals, proteinG: 150, waterMl: 2200 };
+  assert.deepEqual((await repo.getDailyIntake(yesterday)).goals, emptyGoals);
+  await repo.saveGoals(yesterday, originalGoals);
+  await repo.saveWater({ localDate: yesterday, volumeMl: 370 });
+  await repo.saveWater({ localDate: yesterday, volumeMl: 410 });
+
+  current = testTime;
+  assert.deepEqual((await repo.getDailyIntake(today)).goals, originalGoals);
+  await repo.saveGoals(today, revisedGoals);
+  assert.deepEqual((await repo.getDailyIntake(today)).goals, revisedGoals);
+  const before = await repo.getDailyIntake(yesterday);
+  assert.deepEqual(before.goals, originalGoals);
+  assert.equal(before.waterMl, 780);
+  const edited = before.water.find((entry) => entry.volumeMl === 370)!;
+  await repo.saveWater({ id: edited.id, localDate: yesterday, volumeMl: 250 });
+  assert.equal((await repo.getDailyIntake(yesterday)).waterMl, 660);
+  await repo.deleteWater(edited.id);
+  assert.equal((await repo.getDailyIntake(yesterday)).waterMl, 410);
+  await assert.rejects(repo.saveGoals(yesterday, revisedGoals), /返回今天/);
+});
+
+test('failed migration rolls back schema and version, then preserves existing rows on retry', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  sqlite.exec('CREATE TABLE existing_local_data (name TEXT); INSERT INTO existing_local_data VALUES (\'保留\');');
+  const db = adapter(sqlite);
+  let seededRows = 0;
+  const failingDb: NutritionDatabase = {
+    ...db,
+    async runAsync(sql, params) {
+      if (sql.includes('INSERT INTO foods') && ++seededRows === 2) throw new Error('Seed interrupted');
+      return db.runAsync(sql, params);
+    },
+  };
+  await assert.rejects(initializeDatabase(failingDb), /Seed interrupted/);
+  assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version, 0);
+  assert.equal(await db.getFirstAsync('SELECT name FROM sqlite_schema WHERE name = ?', ['foods']), null);
+  await initializeDatabase(db);
+  assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version, 1);
+  assert.equal((await db.getFirstAsync<{ name: string }>('SELECT name FROM existing_local_data', []))?.name, '保留');
+});
+
+test('invalid data and failed daily snapshot writes leave meal and profile records unchanged', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db);
+  const repo = createNutritionRepository(async () => db, () => testTime);
+  const input = {
+    localDate: today, mealType: 'breakfast' as const, foodId: builtinFoods[0].id, portionG: 100,
+  };
+  await assert.rejects(repo.saveMeal({ ...input, portionG: 0 }), /食用重量/);
+  await assert.rejects(repo.saveMeal({ ...input, localDate: '2025-03-11' }), /有效日期/);
+  await assert.rejects(repo.saveMeal({ ...input, localDate: '2025-02-29' }), /有效日期/);
+  await assert.rejects(repo.saveWater({ localDate: today, volumeMl: 0.5 }), /整数饮水量/);
+  await assert.rejects(repo.saveCustomFood({ name: '异常', per100g: { ...per100g, fatG: Number.NaN } }), /脂肪/);
+  await db.execAsync(`
+    CREATE TRIGGER reject_daily_context BEFORE INSERT ON daily_energy_contexts
+    BEGIN SELECT raise(ABORT, 'Cannot save daily context'); END;
+  `);
+  await assert.rejects(repo.saveMeal(input), /Cannot save daily context/);
+  await assert.rejects(repo.saveGoals(today, { ...emptyGoals, kcal: 2000 }), /Cannot save daily context/);
+  const daily = await repo.getDailyIntake(today);
+  assert.deepEqual(daily.meals, []);
+  assert.deepEqual(daily.goals, emptyGoals);
+  await db.execAsync('DROP TRIGGER reject_daily_context');
+  await repo.saveMeal(input);
+  assert.equal((await repo.getDailyIntake(today)).meals.length, 1);
+});

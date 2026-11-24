@@ -1,43 +1,62 @@
 import { Coffee, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { formatAmount, mealLabels } from '../../domain/nutrition';
+import type { MealRecord, MealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { HomePanel } from './home-panel';
 
 const meals = [
-  { key: 'breakfast', label: '早餐', Icon: Sunrise, tint: '#FBF0D9', ink: '#875C1B' },
-  { key: 'lunch', label: '午餐', Icon: Sun, tint: '#FBE7D9', ink: '#934B28' },
-  { key: 'dinner', label: '晚餐', Icon: Moon, tint: '#EAE6F9', ink: '#5F4E92' },
-  { key: 'snack', label: '加餐', Icon: Coffee, tint: '#E4F1E9', ink: '#34644D' },
+  { key: 'breakfast', Icon: Sunrise, tint: '#FBF0D9', ink: '#875C1B' },
+  { key: 'lunch', Icon: Sun, tint: '#FBE7D9', ink: '#934B28' },
+  { key: 'dinner', Icon: Moon, tint: '#EAE6F9', ink: '#5F4E92' },
+  { key: 'snack', Icon: Coffee, tint: '#E4F1E9', ink: '#34644D' },
 ] as const;
 
-export type Meal = (typeof meals)[number]['key'];
-
-export function MealCard({ onMealPress }: { onMealPress: (meal: Meal) => void }) {
+export function MealCard({ records, onMealPress }: {
+  records: MealRecord[];
+  onMealPress: (meal: MealType, recordId?: string) => void;
+}) {
   return (
     <HomePanel>
-      {meals.map(({ key, label, Icon, tint, ink }, index) => (
-        <Pressable
-          key={key}
-          accessibilityRole="button"
-          accessibilityLabel={`${label}暂无食物，前往饮食记录`}
-          onPress={() => onMealPress(key)}
-          style={({ pressed }) => [
-            styles.mealLine,
-            index !== 0 && styles.separator,
-            pressed && styles.pressed,
-          ]}
-        >
-          <View className="items-center justify-center" style={[styles.mealIcon, { backgroundColor: tint }]}>
-            <Icon color={ink} size={18} strokeWidth={1.8} />
+      {meals.map(({ key, Icon, tint, ink }, index) => {
+        const label = mealLabels[key];
+        const items = records.filter((record) => record.mealType === key);
+        return (
+          <View key={key} style={index !== 0 ? styles.separator : undefined}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`添加${label}食物`}
+              onPress={() => onMealPress(key)}
+              style={({ pressed }) => [styles.mealLine, pressed && styles.pressed]}
+            >
+              <View className="items-center justify-center" style={[styles.mealIcon, { backgroundColor: tint }]}>
+                <Icon color={ink} size={18} strokeWidth={1.8} />
+              </View>
+              <View className="flex-1">
+                <Text style={styles.mealTitle}>{label}</Text>
+                <Text style={styles.muted}>{items.length === 0 ? '暂无食物' : `${items.length} 项食物`}</Text>
+              </View>
+              <Plus color={colors.primary} size={19} strokeWidth={1.7} />
+            </Pressable>
+            {items.map((record) => (
+              <Pressable
+                key={record.id}
+                accessibilityRole="button"
+                accessibilityLabel={`查看${label}：${record.foodName}，${formatAmount(record.portionG)} g，${formatAmount(record.nutrition.kcal)} kcal`}
+                onPress={() => onMealPress(key, record.id)}
+                style={({ pressed }) => [styles.foodLine, pressed && styles.pressed]}
+              >
+                <View className="flex-1">
+                  <Text className="font-medium text-text">{record.foodName}</Text>
+                  <Text style={styles.muted}>{formatAmount(record.portionG)} g</Text>
+                </View>
+                <Text style={styles.energyAmount}>{formatAmount(record.nutrition.kcal)} kcal</Text>
+              </Pressable>
+            ))}
           </View>
-          <View className="flex-1">
-            <Text style={styles.mealTitle}>{label}</Text>
-            <Text style={styles.muted}>暂无食物</Text>
-          </View>
-          <Plus color={colors.primary} size={19} strokeWidth={1.7} />
-        </Pressable>
-      ))}
+        );
+      })}
     </HomePanel>
   );
 }
@@ -75,14 +94,13 @@ export function WorkoutCard({ onWorkoutPress }: { onWorkoutPress: () => void }) 
   );
 }
 
-const balanceMetrics = [
-  { label: '饮食摄入', amount: '0 kcal' },
-  { label: '估算运动消耗', amount: '0 kcal' },
-  { label: '估算全天总消耗', amount: '待完善' },
-  { label: '热量盈余或缺口', amount: '待完善' },
-] as const;
-
-export function EnergyBalanceCard() {
+export function EnergyBalanceCard({ kcal }: { kcal: number | null }) {
+  const balanceMetrics = [
+    { label: '饮食摄入', amount: kcal === null ? '—' : `${formatAmount(kcal)} kcal` },
+    { label: '估算运动消耗', amount: '0 kcal' },
+    { label: '估算全天总消耗', amount: '待完善' },
+    { label: '热量盈余或缺口', amount: '待完善' },
+  ];
   return (
     <HomePanel>
       {balanceMetrics.map(({ label, amount }, index) => (
@@ -107,6 +125,16 @@ const styles = StyleSheet.create({
   },
   mealIcon: { width: 38, height: 38, borderRadius: 12 },
   mealTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  foodLine: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 52,
+    paddingVertical: 5,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
   muted: { color: colors.muted, fontSize: 12 },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   pressed: { opacity: 0.62 },

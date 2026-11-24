@@ -3,20 +3,33 @@ import { Activity } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { IntakeStatus } from '../../components/intake-status';
+import type { MealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
+import { useDailyIntake } from '../nutrition/use-daily-intake';
 import { HomeDateControl, useHomeDay } from './home-date-control';
 import { HomeSection } from './home-panel';
 import { NutritionCard } from './nutrition-card';
 import { EnergyBalanceCard, MealCard, WorkoutCard } from './record-cards';
-import type { Meal } from './record-cards';
 
 export default function HomeScreen() {
   const router = useRouter();
   const selectedDate = useHomeDay();
   const { day, today } = selectedDate;
+  const intake = useDailyIntake(day);
 
-  function goToMeal(meal: Meal) {
-    router.navigate({ pathname: '/record', params: { entry: 'meal', date: day, meal } });
+  function goToMeal(meal: MealType, recordId?: string) {
+    router.navigate({
+      pathname: '/record',
+      params: {
+        entry: 'meal',
+        date: day,
+        meal,
+        recordId: recordId ?? '',
+        openAdd: recordId ? '0' : '1',
+        request: String(Date.now()),
+      },
+    });
   }
 
   function goToWorkout() {
@@ -42,16 +55,24 @@ export default function HomeScreen() {
         </View>
 
         <HomeSection title="营养摄入">
-          <NutritionCard />
+          {intake.data ? (
+            <NutritionCard
+              intake={intake.data}
+              onGoalsPress={() => router.push({ pathname: '/intake', params: { mode: 'goals' } })}
+              onWaterPress={() => router.push({ pathname: '/intake', params: { mode: 'water', date: day } })}
+            />
+          ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>
         <HomeSection title="饮食记录">
-          <MealCard onMealPress={goToMeal} />
+          {intake.data ? (
+            <MealCard records={intake.data.meals} onMealPress={goToMeal} />
+          ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>
         <HomeSection title="运动记录">
           <WorkoutCard onWorkoutPress={goToWorkout} />
         </HomeSection>
         <HomeSection title="热量收支">
-          <EnergyBalanceCard />
+          <EnergyBalanceCard kcal={intake.data?.nutrition.kcal ?? null} />
         </HomeSection>
       </ScrollView>
     </SafeAreaView>

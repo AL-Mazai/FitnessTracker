@@ -5,45 +5,54 @@ import { View } from "react-native";
 import { FeatureEmpty } from "../../components/feature-empty";
 import { FeatureOption } from "../../components/feature-option";
 import { FeatureScreen } from "../../components/feature-screen";
-import { formatLocalDateLabel, parseLocalDateKey, toLocalDateKey } from "../../domain/local-date";
-
-const mealLabels = new Map([
-  ["breakfast", "早餐"],
-  ["lunch", "午餐"],
-  ["dinner", "晚餐"],
-  ["snack", "加餐"],
-]);
+import { parseLocalDateKey } from "../../domain/local-date";
+import { isMealType } from "../../domain/nutrition";
+import { HomeDateControl, useHomeDay } from "../home/home-date-control";
+import { MealRecords } from "../meals/meal-records";
 
 const entries = {
-  meal: { label: "饮食", empty: "饮食记录将在食物库接入后开放。", icon: Utensils },
-  workout: { label: "训练", empty: "训练记录将在动作库接入后开放。", icon: Dumbbell },
+  meal: { label: "饮食", description: "浏览餐次和添加食物", icon: Utensils },
+  workout: { label: "训练", description: "训练记录将在动作库接入后开放。", icon: Dumbbell },
 } as const;
 
 export default function RecordScreen() {
-  const { date: dateParam, entry, meal } = useLocalSearchParams();
-  const today = new Date();
-  const date = typeof dateParam === "string" && dateParam <= toLocalDateKey(today)
-    ? parseLocalDateKey(dateParam) ?? today
-    : today;
+  const { date: dateParam, entry, meal, recordId, openAdd, request } = useLocalSearchParams();
+  const homeDate = useHomeDay();
+  const { today } = homeDate;
+  const day = typeof dateParam === "string" && dateParam <= today && parseLocalDateKey(dateParam)
+    ? dateParam
+    : homeDate.day;
   const selected = entry === "workout" ? "workout" : "meal";
-  const content = entries[selected];
-  const mealLabel = selected === "meal" && typeof meal === "string" ? mealLabels.get(meal) : undefined;
+  function setDay(date: string | null) {
+    router.setParams({ date: date ?? today, openAdd: '0', recordId: '', request: '' });
+  }
 
   return (
-    <FeatureScreen title="记录" description={[formatLocalDateLabel(date), mealLabel].filter(Boolean).join(" · ")}>
+    <FeatureScreen title="记录">
+      <HomeDateControl day={day} today={today} selectDay={setDay} />
       <View accessibilityRole="tablist" className="flex-row gap-2 rounded-card border border-border bg-surface p-2">
         {Object.entries(entries).map(([key, item]) => (
           <FeatureOption
             key={key}
             title={item.label}
-            description={item.empty}
+            description={item.description}
             icon={item.icon}
             selected={key === selected}
-            onPress={() => router.setParams({ entry: key, meal: undefined })}
+            onPress={() => router.setParams({ entry: key, openAdd: '0', recordId: '', request: '' })}
           />
         ))}
       </View>
-      <FeatureEmpty title={`暂无${mealLabel ?? content.label}记录`} description={content.empty} icon={content.icon} />
+      {selected === "meal" ? (
+        <MealRecords
+          day={day}
+          initialMeal={isMealType(meal) ? meal : undefined}
+          recordId={typeof recordId === 'string' && recordId ? recordId : undefined}
+          openAdd={openAdd === '1'}
+          request={typeof request === 'string' && request ? request : undefined}
+        />
+      ) : (
+        <FeatureEmpty title="暂无训练记录" description={entries.workout.description} icon={Dumbbell} />
+      )}
     </FeatureScreen>
   );
 }
