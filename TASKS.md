@@ -70,4 +70,14 @@
 
 - [ ] 在 Android 设备上验证离线首次启动、持久化、全部主流程和升级迁移。
 - [ ] 验证常见窄屏、系统字体放大、键盘、可访问性和错误反馈。
-- [ ] 构建并安装 APK，记录构建步骤和结果。
+- [x] 构建并签名 Android 0.1.0 发布 APK，验证签名、ZIP 对齐、应用入口、内置 Hermes 字节码和两套 ARM 的 SQLite 原生库。类型检查、ESLint 和 26 项自动测试通过。
+- [ ] 在 Android 手机上安装发布 APK，核对系统兼容性和首次启动。
+
+### 本地构建 Android APK
+
+1. 在项目根目录运行 `npm ci` 和 `npx expo prebuild --platform android --no-install`。Android 项目由 Expo 根据项目配置生成。
+2. 使用 Gradle 9.4.1、JDK 21 和本地 JDK 17 工具链。Android SDK 需安装 API 37.0、Build Tools 36.0.0 和 37.0.0、NDK 27.1.12297006 以及 CMake 3.22.1 和 3.30.5。
+3. 在 `android/` 中运行 `.\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a"`。本机 Windows 构建使用了较短的 CMake 中间目录 `build/c`、`CMAKE_OBJECT_PATH_MAX=250` 和最多两个并行 C++ 编译任务。
+4. 用本地发布密钥重新签名 `android/app/build/outputs/apk/release/app-release.apk`，并保留同一密钥供后续覆盖安装。通过 `apksigner verify --verbose`、`zipalign -c -P 16 4` 和 `aapt dump badging` 核对产物。
+
+本次发布包位于 `build/FitnessTracker-0.1.0-android.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），支持 ARM64 和 ARMv7。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
