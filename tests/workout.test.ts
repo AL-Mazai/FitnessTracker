@@ -3,9 +3,12 @@ import { test } from 'node:test';
 
 import {
   calculateBaseline,
+  calculateEnergyBalance,
+  estimateMet,
   estimateWorkout,
   makeWorkoutTiming,
   validateWorkout,
+  workoutTimeFields,
 } from '../src/domain/workout.ts';
 
 test('MET estimates distinguish gross exercise energy and net daily increment', () => {
@@ -24,10 +27,26 @@ test('missing weight leaves the workout saved as an honest estimate', () => {
 });
 
 test('timing records a cross-midnight workout under its start day', () => {
-  const timing = makeWorkoutTiming('2026-11-24', '23:30', '00:15', 'Asia/Shanghai');
+  const timing = makeWorkoutTiming('2026-11-24', '23:30', '00:15');
   assert.equal(timing.localDate, '2026-11-24');
   assert.equal(timing.durationS, 45 * 60);
+  assert.deepEqual(workoutTimeFields(timing), { start: '23:30', end: '00:15' });
+  assert.deepEqual(workoutTimeFields({ ...timing, timeZone: 'Asia/Shanghai', startAtMs: Date.UTC(2026, 10, 24, 10), endAtMs: Date.UTC(2026, 10, 24, 11) }), { start: '18:00', end: '19:00' });
   assert.throws(() => makeWorkoutTiming('2026-11-24', '12:00', '12:00'), /大于 0/);
+});
+
+test('cardio uses cited pace references when speed is specified', () => {
+  assert.deepEqual(estimateMet('cycle', 'low', 20), { met: 8, source: '2024 Adult Compendium · 01030' });
+  assert.equal(estimateMet('walk', 'low', 5).met, 3.8);
+  assert.equal(estimateMet('run', 'moderate', null).met, 7.5);
+  assert.equal(estimateMet('strength', 'high', null).met, 6);
+});
+
+test('energy balance uses net activity and handles incomplete inputs', () => {
+  const day = { sessions: [], durationS: 3600, grossKcal: 367.5, netKcal: 294, baselineKcal: 1920 };
+  assert.deepEqual(calculateEnergyBalance(2000, day), { totalKcal: 2214, balanceKcal: -214 });
+  assert.deepEqual(calculateEnergyBalance(null, day), { totalKcal: 2214, balanceKcal: null });
+  assert.deepEqual(calculateEnergyBalance(2000, { ...day, netKcal: null }), { totalKcal: null, balanceKcal: null });
 });
 
 test('baseline uses Mifflin-St Jeor with the sedentary activity multiplier', () => {
@@ -36,6 +55,8 @@ test('baseline uses Mifflin-St Jeor with the sedentary activity multiplier', () 
 });
 
 test('workout validation requires independent set data', () => {
-  assert.throws(() => validateWorkout({ id: undefined, localDate: '2026-11-24', timeZone: 'Asia/Shanghai', startAtMs: 1, endAtMs: 61_000, durationS: 60, activity: 'strength', intensity: 'moderate', speedKmh: null, exercises: [] }), /至少添加/);
-  assert.doesNotThrow(() => validateWorkout({ id: undefined, localDate: '2026-11-24', timeZone: 'Asia/Shanghai', startAtMs: 1, endAtMs: 61_000, durationS: 60, activity: 'strength', intensity: 'moderate', speedKmh: null, exercises: [{ exerciseId: null, name: '深蹲', category: 'legs', durationS: null, sets: [{ weightKg: 40, reps: 8 }, { weightKg: 45, reps: 6 }] }] }));
+  const timing = makeWorkoutTiming('2026-11-24', '12:00', '12:01');
+  const input = { ...timing, activity: 'strength', intensity: 'moderate', speedKmh: null, exercises: [] } as const;
+  assert.throws(() => validateWorkout({ ...input, exercises: [] }), /至少添加/);
+  assert.doesNotThrow(() => validateWorkout({ ...input, exercises: [{ exerciseId: null, name: '深蹲', category: 'legs', durationS: null, sets: [{ weightKg: 40, reps: 8 }, { weightKg: 45, reps: 6 }] }] }));
 });

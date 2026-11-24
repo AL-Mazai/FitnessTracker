@@ -12,7 +12,7 @@ import { WorkoutRecords } from "../workouts/workout-records";
 
 const entries = {
   meal: { label: "饮食", description: "浏览餐次和添加食物", icon: Utensils },
-  workout: { label: "训练", description: "训练记录将在动作库接入后开放。", icon: Dumbbell },
+  workout: { label: "训练", description: "记录动作、组次和训练时长", icon: Dumbbell },
 } as const;
 
 export default function RecordScreen() {
@@ -50,7 +50,16 @@ export default function RecordScreen() {
           openAdd={openAdd === '1'}
           request={typeof request === 'string' && request ? request : undefined}
         />
-      ) : <WorkoutRecords day={day} recordId={typeof recordId === 'string' && recordId ? recordId : undefined} openAdd={openAdd === '1'} request={typeof request === 'string' ? request : undefined} onProfile={() => router.push('/profile')} />}
+      ) : (
+        <WorkoutRecords
+          day={day}
+          recordId={typeof recordId === 'string' && recordId ? recordId : undefined}
+          openAdd={openAdd === '1'}
+          request={typeof request === 'string' ? request : undefined}
+          onDayChange={setDay}
+          onProfile={() => router.push('/profile')}
+        />
+      )}
     </FeatureScreen>
   );
 }

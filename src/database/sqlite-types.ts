@@ -7,6 +7,18 @@ export interface NutritionDatabase {
   getAllAsync<Row>(sql: string, params: SqlValue[]): Promise<Row[]>;
 }
 
+export type DatabaseRunner = <Result>(operation: (db: NutritionDatabase) => Promise<Result>) => Promise<Result>;
+
+export function createDatabaseRunner(open: () => Promise<NutritionDatabase>): DatabaseRunner {
+  // Repositories share the queue so a call cannot join another feature's transaction.
+  let tail: Promise<unknown> = Promise.resolve();
+  return (operation) => {
+    const pending = tail.then(async () => operation(await open()));
+    tail = pending.catch(() => undefined);
+    return pending;
+  };
+}
+
 export async function inTransaction<Result>(
   db: NutritionDatabase,
   operation: () => Promise<Result>,

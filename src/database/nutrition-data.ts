@@ -19,7 +19,7 @@ import type {
   WaterRecord,
 } from '../domain/nutrition.ts';
 import { inTransaction } from './sqlite-types.ts';
-import type { NutritionDatabase } from './sqlite-types.ts';
+import type { DatabaseRunner, NutritionDatabase } from './sqlite-types.ts';
 
 export type SaveMealInput = {
   id?: string;
@@ -118,16 +118,13 @@ async function initializeDailyGoals(db: NutritionDatabase, date: string, now: nu
 }
 
 export function createNutritionRepository(
-  openReadyDatabase: () => Promise<NutritionDatabase>,
+  run: DatabaseRunner,
   now: () => Date = () => new Date(),
+  onTodayChanged?: (db: NutritionDatabase, today: string, timestamp: number) => Promise<void>,
 ) {
-  // Expo async writes use a shared connection. Serialize each repository operation
-  // so reads and writes from other screens stay outside the active transaction.
-  let tail: Promise<unknown> = Promise.resolve();
-  function run<Result>(operation: (db: NutritionDatabase) => Promise<Result>): Promise<Result> {
-    const pending = tail.then(async () => operation(await openReadyDatabase()));
-    tail = pending.catch(() => undefined);
-    return pending;
+  async function snapshotToday(db: NutritionDatabase, today: string, timestamp: number) {
+    await initializeDailyGoals(db, today, timestamp);
+    await onTodayChanged?.(db, today, timestamp);
   }
 
   return {
@@ -270,7 +267,7 @@ export function createNutritionRepository(
               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `, [...values, timestamp]);
           }
-          if (input.localDate === today) await initializeDailyGoals(db, today, timestamp);
+          if (input.localDate === today) await snapshotToday(db, today, timestamp);
         });
       });
     },
@@ -301,7 +298,7 @@ export function createNutritionRepository(
               VALUES (?, ?, ?, ?)
             `, [input.localDate, input.volumeMl, timestamp, timestamp]);
           }
-          if (input.localDate === today) await initializeDailyGoals(db, today, timestamp);
+          if (input.localDate === today) await snapshotToday(db, today, timestamp);
         });
       });
     },
@@ -330,6 +327,7 @@ export function createNutritionRepository(
             VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(local_date) DO UPDATE SET ${replaceGoals}
           `, [localDate, ...values]);
+          await onTodayChanged?.(db, localDate, currentTime.getTime());
         });
       });
     },

@@ -8,26 +8,10 @@ import { test } from 'node:test';
 import { builtinFoods } from '../src/database/food-seed.ts';
 import { DATABASE_VERSION, initializeDatabase } from '../src/database/initialize.ts';
 import { createNutritionRepository } from '../src/database/nutrition-data.ts';
+import { createDatabaseRunner } from '../src/database/sqlite-types.ts';
 import type { NutritionDatabase } from '../src/database/sqlite-types.ts';
 import { calculateNutrition, emptyGoals, mealTypes } from '../src/domain/nutrition.ts';
-
-function adapter(database: DatabaseSync): NutritionDatabase {
-  return {
-    async execAsync(sql) {
-      database.exec(sql);
-    },
-    async runAsync(sql, params) {
-      return { changes: Number(database.prepare(sql).run(...params).changes) };
-    },
-    async getFirstAsync<Row>(sql: string, params: Parameters<NutritionDatabase['getFirstAsync']>[1]) {
-      const row = database.prepare(sql).get(...params);
-      return row ? { ...row } as Row : null;
-    },
-    async getAllAsync<Row>(sql: string, params: Parameters<NutritionDatabase['getAllAsync']>[1]) {
-      return database.prepare(sql).all(...params).map((row) => ({ ...row }) as Row);
-    },
-  };
-}
+import { adapter } from './sqlite-adapter.ts';
 
 const today = '2025-03-10';
 const yesterday = '2025-03-09';
@@ -41,7 +25,7 @@ test('migration seeds a new file, and reopen retains custom foods, favorites, an
     database = new DatabaseSync(join(dir, 'fitness-tracker.db'));
     const db = adapter(database);
     await initializeDatabase(db);
-    const repo = createNutritionRepository(async () => db, () => testTime);
+    const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
     assert.equal((await repo.searchFoods('', false)).length, builtinFoods.length);
     assert.deepEqual(await repo.searchFoods('', true), []);
     assert.ok((await repo.searchFoods('鸡胸肉', false)).length > 0);
@@ -69,7 +53,7 @@ test('migration seeds a new file, and reopen retains custom foods, favorites, an
       (await reopened.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version,
       DATABASE_VERSION,
     );
-    const restored = createNutritionRepository(async () => reopened, () => testTime);
+    const restored = createNutritionRepository(createDatabaseRunner(async () => reopened), () => testTime);
     const favorites = await restored.searchFoods('', true);
     assert.deepEqual(new Set(favorites.map((food) => food.id)), new Set([custom.id, builtinFoods[0].id]));
     assert.equal((await restored.searchFoods('', false)).length, builtinFoods.length + 1);
@@ -94,7 +78,7 @@ test('historical meal snapshots survive food edits and removal, and change only 
   t.after(() => sqlite.close());
   const db = adapter(sqlite);
   await initializeDatabase(db);
-  const repo = createNutritionRepository(async () => db, () => testTime);
+  const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
   const food = await repo.saveCustomFood({ name: '原食物', per100g });
   await repo.saveMeal({
     localDate: yesterday, mealType: 'breakfast', foodId: food.id, portionG: 150.5,
@@ -136,7 +120,7 @@ test('today uses the profile goals, historical days retain snapshots, and water 
   const db = adapter(sqlite);
   await initializeDatabase(db);
   let current = new Date(2025, 2, 9, 12);
-  const repo = createNutritionRepository(async () => db, () => current);
+  const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => current);
   const originalGoals = { kcal: 1850, proteinG: 125, carbG: 210, fatG: null, waterMl: 2000 };
   const revisedGoals = { ...originalGoals, proteinG: 150, waterMl: 2200 };
   assert.deepEqual((await repo.getDailyIntake(yesterday)).goals, emptyGoals);
@@ -185,7 +169,7 @@ test('invalid data and failed daily snapshot writes leave meal and profile recor
   t.after(() => sqlite.close());
   const db = adapter(sqlite);
   await initializeDatabase(db);
-  const repo = createNutritionRepository(async () => db, () => testTime);
+  const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
   const input = {
     localDate: today, mealType: 'breakfast' as const, foodId: builtinFoods[0].id, portionG: 100,
   };

@@ -99,17 +99,17 @@ MET 参考值由版本化的本地目录按活动类型、强度及适用速度�
 | `time_zone` | TEXT | 记录所用时区标识 |
 | `start_at_ms`、`end_at_ms` | INTEGER | 开始与结束时间，结束晚于开始 |
 | `duration_s` | INTEGER | 整次训练时长，大于 0 |
-| `activity_ref` | TEXT? | 训练采用的活动参考项，支持力量训练或具体有氧类型 |
-| `intensity` | TEXT? | `low`、`moderate`、`high` |
+| `activity` | TEXT | `strength`、`walk`、`run` 或 `cycle` |
+| `intensity` | TEXT | `low`、`moderate`、`high` |
 | `speed_kmh` | REAL? | 有氧速度，填写时大于 0 |
-| `met_snapshot` | REAL? | 选用的 MET，存在时大于 0 |
-| `met_source_snapshot` | TEXT? | MET 表版本及参考条目标识 |
+| `met_snapshot` | REAL | 选用的 MET，大于 0 |
+| `met_source_snapshot` | TEXT | MET 表版本及参考条目标识 |
 | `estimated_weight_kg` | REAL? | 估算时的用户体重，存在时大于 0 |
 | `estimated_gross_kcal`、`estimated_net_kcal` | REAL? | 运动总消耗估算及计入全天消耗的净增量，可估算时同时保存 |
-| `estimation_version` | INTEGER? | 计算规则版本 |
+| `estimation_version` | INTEGER | 计算规则版本 |
 | `created_at_ms`、`updated_at_ms` | INTEGER | 创建和最近修改时间 |
 
-第一版每次训练选择一个最贴合整次活动的参考项和强度。有氧参考可使用活动类型和速度，混合训练按主要类型选择整体估值。一次训练的有效时长只参与一次估算。动作时长用于记录训练细节。新建训练时使用保存时的当前体重，后续称重不回算历史。编辑训练的时间、时长或活动强度时重新估算受影响的项目，优先使用原记录的体重快照。原本缺少体重时，可由用户补齐资料后对指定训练重新估算。
+第一版每次训练选择一个最贴合整次活动的参考项。力量训练按强度选择参考条目，有氧填写平均速度时按速度档估算，留空时使用强度档。混合训练按主要类型选择整体估值。一次训练的有效时长只参与一次估算。动作时长用于记录训练细节。新建训练时使用保存时的当前体重，后续称重不回算历史。编辑训练时长、类型或强度时重新估算受影响的项目，优先使用原记录的体重快照。原本缺少体重时，可由用户补齐资料后编辑并重新保存指定训练。
 
 ### `workout_exercises` 训练中的动作
 

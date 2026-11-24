@@ -8,6 +8,7 @@ import type { MealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { useDailyIntake } from '../nutrition/use-daily-intake';
 import { useDailyWorkouts } from '../workouts/use-daily-workouts';
+import { WorkoutAction, WorkoutError, WorkoutLoading, WorkoutPanel } from '../workouts/workout-controls';
 import { HomeDateControl, useHomeDay } from './home-date-control';
 import { HomeSection } from './home-panel';
 import { NutritionCard } from './nutrition-card';
@@ -34,8 +35,11 @@ export default function HomeScreen() {
     });
   }
 
-  function goToWorkout() {
-    router.navigate({ pathname: '/record', params: { entry: 'workout', date: day, openAdd: '1', request: String(Date.now()) } });
+  function goToWorkout(recordId?: string) {
+    router.navigate({
+      pathname: '/record',
+      params: { entry: 'workout', date: day, recordId: recordId ?? '', openAdd: recordId ? '0' : '1', request: String(Date.now()) },
+    });
   }
 
   return (
@@ -71,10 +75,16 @@ export default function HomeScreen() {
           ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>
         <HomeSection title="运动记录">
-          {workouts.data ? <WorkoutCard data={workouts.data} onWorkoutPress={goToWorkout} /> : <IntakeStatus error={workouts.error} onRetry={workouts.reload} />}
+          {workouts.data ? <WorkoutCard data={workouts.data} onWorkoutPress={goToWorkout} /> : (
+            <WorkoutPanel>
+              {workouts.error
+                ? <><WorkoutError message={workouts.error} /><WorkoutAction label="重新加载训练" onPress={workouts.reload} tone="secondary" /></>
+                : <WorkoutLoading label="正在读取训练…" />}
+            </WorkoutPanel>
+          )}
         </HomeSection>
         <HomeSection title="热量收支">
-          <EnergyBalanceCard kcal={intake.data?.nutrition.kcal ?? null} workouts={workouts.data} />
+          <EnergyBalanceCard kcal={intake.data?.nutrition.kcal ?? null} hasMeals={Boolean(intake.data?.meals.length)} workouts={workouts.data} />
         </HomeSection>
       </ScrollView>
     </SafeAreaView>

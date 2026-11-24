@@ -150,7 +150,6 @@ async function createWorkoutTables(db: NutritionDatabase) {
       duration_s INTEGER CHECK (duration_s IS NULL OR duration_s > 0),
       UNIQUE(session_id, position)
     );
-    CREATE INDEX workout_exercises_session_idx ON workout_exercises(session_id, position);
     CREATE TABLE exercise_sets (
       id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
       workout_exercise_id TEXT NOT NULL REFERENCES workout_exercises(id) ON DELETE CASCADE,
@@ -166,7 +165,6 @@ async function createWorkoutTables(db: NutritionDatabase) {
       created_at_ms INTEGER NOT NULL,
       updated_at_ms INTEGER NOT NULL
     );
-    CREATE INDEX weight_records_day_idx ON weight_records(local_date);
   `);
   const timestamp = Date.now();
   for (const exercise of builtinExercises) {
@@ -179,7 +177,8 @@ async function createWorkoutTables(db: NutritionDatabase) {
   }
 }
 
-export async function initializeDatabase(db: NutritionDatabase): Promise<void> {
+export async function initializeDatabase(db: NutritionDatabase, target = DATABASE_VERSION): Promise<void> {
+  if (!Number.isInteger(target) || target < 1 || target > DATABASE_VERSION) throw new Error('不支持的数据库目标版本。');
   await db.execAsync('PRAGMA foreign_keys = ON');
 
   const migrations = [createNutritionTables, createWorkoutTables];
@@ -190,7 +189,7 @@ export async function initializeDatabase(db: NutritionDatabase): Promise<void> {
       throw new Error('无法读取此版本的本地数据库。');
     }
 
-    for (let index = version; index < migrations.length; index += 1) {
+    for (let index = version; index < target; index += 1) {
       await migrations[index](db);
       await db.execAsync(`PRAGMA user_version = ${index + 1}`);
     }

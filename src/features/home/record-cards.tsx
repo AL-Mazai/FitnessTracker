@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatAmount, mealLabels } from '../../domain/nutrition';
 import type { MealRecord, MealType } from '../../domain/nutrition';
+import { activityLabels, calculateEnergyBalance, workoutTimeFields } from '../../domain/workout';
 import type { DailyWorkouts } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { HomePanel } from './home-panel';
@@ -62,11 +63,11 @@ export function MealCard({ records, onMealPress }: {
   );
 }
 
-export function WorkoutCard({ data, onWorkoutPress }: { data?: DailyWorkouts | null; onWorkoutPress: () => void }) {
+export function WorkoutCard({ data, onWorkoutPress }: { data: DailyWorkouts; onWorkoutPress: (id?: string) => void }) {
   const trainingMetrics = [
-    { label: '训练次数', amount: String(data?.sessions.length ?? 0), unit: '次' },
-    { label: '训练时长', amount: String(Math.round((data?.durationS ?? 0) / 60)), unit: '分钟' },
-    { label: '估算消耗', amount: data?.grossKcal === null ? '待完善' : formatAmount(data?.grossKcal ?? 0), unit: data?.grossKcal === null ? '' : 'kcal' },
+    { label: '训练次数', amount: String(data.sessions.length), unit: '次' },
+    { label: '训练时长', amount: formatAmount(data.durationS / 60), unit: '分钟' },
+    { label: '估算消耗', amount: data.grossKcal === null ? '待补体重' : String(Math.round(data.grossKcal)), unit: data.grossKcal === null ? '' : 'kcal' },
   ];
   return (
     <HomePanel>
@@ -79,27 +80,42 @@ export function WorkoutCard({ data, onWorkoutPress }: { data?: DailyWorkouts | n
             </View>
           ))}
         </View>
+        {data.sessions.map((session) => (
+          <Pressable key={session.id} accessibilityRole="button"
+            accessibilityLabel={`查看 ${workoutTimeFields(session).start} ${activityLabels[session.activity]}`}
+            onPress={() => onWorkoutPress(session.id)} style={styles.workoutAction}>
+            <Dumbbell color={colors.primary} size={19} strokeWidth={1.7} />
+            <View className="flex-1">
+              <Text className="font-medium text-text">{session.exercises.map(({ name }) => name).join('、')}</Text>
+              <Text style={styles.muted}>{workoutTimeFields(session).start} · {activityLabels[session.activity]}</Text>
+            </View>
+            <Text style={styles.actionLabel}>详情</Text>
+          </Pressable>
+        ))}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="暂无训练动作，前往训练记录"
-          onPress={onWorkoutPress}
+          accessibilityLabel="添加训练"
+          onPress={() => onWorkoutPress()}
           style={({ pressed }) => [styles.workoutAction, pressed && styles.pressed]}
         >
           <Dumbbell color={colors.primary} size={19} strokeWidth={1.7} />
-          <Text style={[styles.muted, styles.workoutSummary]}>{data?.sessions.length ? data.sessions.flatMap((s) => s.exercises.map((e) => e.name)).join('、') : '暂无训练动作'}</Text>
-          <Text style={styles.actionLabel}>前往记录</Text>
+          <Text style={[styles.muted, styles.workoutSummary]}>{data.sessions.length ? '记录另一场训练' : '暂无训练动作'}</Text>
+          <Text style={styles.actionLabel}>添加训练</Text>
         </Pressable>
       </View>
     </HomePanel>
   );
 }
 
-export function EnergyBalanceCard({ kcal, workouts }: { kcal: number | null; workouts?: DailyWorkouts | null }) {
+export function EnergyBalanceCard({ kcal, hasMeals, workouts }: { kcal: number | null; hasMeals: boolean; workouts: DailyWorkouts | null }) {
+  const { totalKcal, balanceKcal } = workouts ? calculateEnergyBalance(hasMeals ? kcal : null, workouts) : { totalKcal: null, balanceKcal: null };
+  const estimate = (value: number) => `约 ${Math.round(value)} kcal`;
   const balanceMetrics = [
     { label: '饮食摄入', amount: kcal === null ? '—' : `${formatAmount(kcal)} kcal` },
-    { label: '估算运动消耗', amount: !workouts || workouts.grossKcal === null ? '待完善' : `${formatAmount(workouts.grossKcal)} kcal` },
-    { label: '估算全天总消耗', amount: workouts?.baselineKcal !== null && workouts?.netKcal !== null && workouts ? `${formatAmount(workouts.baselineKcal + workouts.netKcal)} kcal` : '待完善' },
-    { label: '热量盈余或缺口', amount: '待完善' },
+    { label: '估算运动消耗', amount: !workouts || workouts.grossKcal === null ? '待估算' : estimate(workouts.grossKcal) },
+    { label: '估算全天总消耗', amount: totalKcal === null ? '待估算' : estimate(totalKcal) },
+    { label: '估算热量差', amount: balanceKcal === null ? (kcal !== null && !hasMeals ? '暂无饮食' : '待估算')
+      : Math.round(balanceKcal) === 0 ? '约 0 kcal' : `${balanceKcal > 0 ? '盈余' : '缺口'} ${estimate(Math.abs(balanceKcal))}` },
   ];
   return (
     <HomePanel>
@@ -109,7 +125,7 @@ export function EnergyBalanceCard({ kcal, workouts }: { kcal: number | null; wor
           <Text style={styles.energyAmount}>{amount}</Text>
         </View>
       ))}
-      <Text style={styles.balanceNote}>完善身体资料后可估算全天消耗及收支。</Text>
+      <Text style={styles.balanceNote}>{totalKcal === null ? '全天估算需要身体资料和当日各次训练的估算。' : '全天总消耗包含日常活动基线和运动净消耗。'}</Text>
     </HomePanel>
   );
 }
