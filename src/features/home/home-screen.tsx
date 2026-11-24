@@ -35,7 +35,7 @@ export default function HomeScreen() {
   }
 
   function goToWorkout() {
-    router.navigate({ pathname: '/record', params: { entry: 'workout', date: day } });
+    router.navigate({ pathname: '/record', params: { entry: 'workout', date: day, openAdd: '1', request: String(Date.now()) } });
   }
 
   return (

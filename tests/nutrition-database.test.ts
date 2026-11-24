@@ -176,7 +176,7 @@ test('failed migration rolls back schema and version, then preserves existing ro
   assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version, 0);
   assert.equal(await db.getFirstAsync('SELECT name FROM sqlite_schema WHERE name = ?', ['foods']), null);
   await initializeDatabase(db);
-  assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version, 1);
+  assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version, DATABASE_VERSION);
   assert.equal((await db.getFirstAsync<{ name: string }>('SELECT name FROM existing_local_data', []))?.name, '保留');
 });
 
