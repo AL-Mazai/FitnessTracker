@@ -7,6 +7,7 @@ import { IntakeStatus } from '../../components/intake-status';
 import type { MealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { useDailyIntake } from '../nutrition/use-daily-intake';
+import { useDailyWorkouts } from '../workouts/use-daily-workouts';
 import { HomeDateControl, useHomeDay } from './home-date-control';
 import { HomeSection } from './home-panel';
 import { NutritionCard } from './nutrition-card';
@@ -17,6 +18,7 @@ export default function HomeScreen() {
   const selectedDate = useHomeDay();
   const { day, today } = selectedDate;
   const intake = useDailyIntake(day);
+  const workouts = useDailyWorkouts(day);
 
   function goToMeal(meal: MealType, recordId?: string) {
     router.navigate({
@@ -69,10 +71,10 @@ export default function HomeScreen() {
           ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>
         <HomeSection title="运动记录">
-          <WorkoutCard onWorkoutPress={goToWorkout} />
+          {workouts.data ? <WorkoutCard data={workouts.data} onWorkoutPress={goToWorkout} /> : <IntakeStatus error={workouts.error} onRetry={workouts.reload} />}
         </HomeSection>
         <HomeSection title="热量收支">
-          <EnergyBalanceCard kcal={intake.data?.nutrition.kcal ?? null} />
+          <EnergyBalanceCard kcal={intake.data?.nutrition.kcal ?? null} workouts={workouts.data} />
         </HomeSection>
       </ScrollView>
     </SafeAreaView>

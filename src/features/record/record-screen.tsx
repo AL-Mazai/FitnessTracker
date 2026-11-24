@@ -2,13 +2,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Dumbbell, Utensils } from "lucide-react-native";
 import { View } from "react-native";
 
-import { FeatureEmpty } from "../../components/feature-empty";
 import { FeatureOption } from "../../components/feature-option";
 import { FeatureScreen } from "../../components/feature-screen";
 import { parseLocalDateKey } from "../../domain/local-date";
 import { isMealType } from "../../domain/nutrition";
 import { HomeDateControl, useHomeDay } from "../home/home-date-control";
 import { MealRecords } from "../meals/meal-records";
+import { WorkoutRecords } from "../workouts/workout-records";
 
 const entries = {
   meal: { label: "饮食", description: "浏览餐次和添加食物", icon: Utensils },
@@ -50,9 +50,7 @@ export default function RecordScreen() {
           openAdd={openAdd === '1'}
           request={typeof request === 'string' && request ? request : undefined}
         />
-      ) : (
-        <FeatureEmpty title="暂无训练记录" description={entries.workout.description} icon={Dumbbell} />
-      )}
+      ) : <WorkoutRecords day={day} recordId={typeof recordId === 'string' && recordId ? recordId : undefined} openAdd={openAdd === '1'} request={typeof request === 'string' ? request : undefined} onProfile={() => router.push('/profile')} />}
     </FeatureScreen>
   );
 }

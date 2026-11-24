@@ -1,8 +1,9 @@
 import { builtinFoods } from './food-seed.ts';
+import { builtinExercises } from './workout-seed.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
 
-export const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 2;
 
 // SQLite generates the UUID on insert so every platform uses the same ID format.
 const uuidV4 = `
@@ -107,10 +108,81 @@ async function createNutritionTables(db: NutritionDatabase) {
   }
 }
 
+async function createWorkoutTables(db: NutritionDatabase) {
+  await db.execAsync(`
+    CREATE TABLE exercises (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+      category TEXT NOT NULL CHECK (category IN ('chest','back','shoulders','arms','legs','core','cardio')),
+      source_type TEXT NOT NULL CHECK (source_type IN ('builtin','custom')),
+      is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0,1)),
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX exercises_name_category_idx ON exercises(name, category);
+    CREATE TABLE workout_sessions (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      local_date TEXT NOT NULL,
+      time_zone TEXT NOT NULL,
+      start_at_ms INTEGER NOT NULL,
+      end_at_ms INTEGER NOT NULL CHECK (end_at_ms > start_at_ms),
+      duration_s INTEGER NOT NULL CHECK (duration_s > 0 AND duration_s <= 86400),
+      activity TEXT NOT NULL CHECK (activity IN ('strength','walk','run','cycle')),
+      intensity TEXT NOT NULL CHECK (intensity IN ('low','moderate','high')),
+      speed_kmh REAL CHECK (speed_kmh IS NULL OR (speed_kmh > 0 AND speed_kmh <= 100)),
+      met_snapshot REAL NOT NULL CHECK (met_snapshot > 0),
+      met_source_snapshot TEXT NOT NULL,
+      estimated_weight_kg REAL,
+      estimated_gross_kcal REAL,
+      estimated_net_kcal REAL,
+      estimation_version INTEGER NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+    CREATE INDEX workout_sessions_day_idx ON workout_sessions(local_date, start_at_ms);
+    CREATE TABLE workout_exercises (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      session_id TEXT NOT NULL REFERENCES workout_sessions(id) ON DELETE CASCADE,
+      exercise_id TEXT REFERENCES exercises(id) ON DELETE SET NULL,
+      name_snapshot TEXT NOT NULL CHECK (length(trim(name_snapshot)) > 0),
+      category_snapshot TEXT NOT NULL CHECK (category_snapshot IN ('chest','back','shoulders','arms','legs','core','cardio')),
+      position INTEGER NOT NULL CHECK (position > 0),
+      duration_s INTEGER CHECK (duration_s IS NULL OR duration_s > 0),
+      UNIQUE(session_id, position)
+    );
+    CREATE INDEX workout_exercises_session_idx ON workout_exercises(session_id, position);
+    CREATE TABLE exercise_sets (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      workout_exercise_id TEXT NOT NULL REFERENCES workout_exercises(id) ON DELETE CASCADE,
+      set_number INTEGER NOT NULL CHECK (set_number > 0),
+      weight_kg REAL NOT NULL CHECK (weight_kg >= 0),
+      reps INTEGER NOT NULL CHECK (reps > 0),
+      UNIQUE(workout_exercise_id, set_number)
+    );
+    CREATE TABLE weight_records (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      local_date TEXT NOT NULL UNIQUE,
+      weight_kg REAL NOT NULL CHECK (weight_kg > 0 AND weight_kg <= 500),
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+    CREATE INDEX weight_records_day_idx ON weight_records(local_date);
+  `);
+  const timestamp = Date.now();
+  for (const exercise of builtinExercises) {
+    await db.runAsync(`
+      INSERT INTO exercises (id, name, category, source_type, created_at_ms, updated_at_ms)
+      VALUES (?, ?, ?, 'builtin', ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, category = excluded.category, updated_at_ms = excluded.updated_at_ms
+      WHERE exercises.source_type = 'builtin'
+    `, [exercise.id, exercise.name, exercise.category, timestamp, timestamp]);
+  }
+}
+
 export async function initializeDatabase(db: NutritionDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = ON');
 
-  const migrations = [createNutritionTables];
+  const migrations = [createNutritionTables, createWorkoutTables];
   await inTransaction(db, async () => {
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
     const version = row?.user_version;
