@@ -1,15 +1,21 @@
 {
   "expo": {
-    "name": "FitnessTracker",
+    "name": "猛男一号",
     "slug": "fitness-tracker",
     "scheme": "fitnesstracker",
-    "version": "0.1.0",
+    "version": "0.1.1",
+    "icon": "./assets/icon.png",
     "platforms": ["android", "web"],
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F3F6F3",
     "android": {
-      "package": "com.fitnesstracker.app"
+      "package": "com.fitnesstracker.app",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundColor": "#211F27"
+      }
     },
     "plugins": ["expo-router"]
   }

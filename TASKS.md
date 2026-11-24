@@ -80,4 +80,7 @@
 3. 在 `android/` 中运行 `.\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a"`。本机 Windows 构建使用了较短的 CMake 中间目录 `build/c`、`CMAKE_OBJECT_PATH_MAX=250` 和最多两个并行 C++ 编译任务。
 4. 用本地发布密钥重新签名 `android/app/build/outputs/apk/release/app-release.apk`，并保留同一密钥供后续覆盖安装。通过 `apksigner verify --verbose`、`zipalign -c -P 16 4` 和 `aapt dump badging` 核对产物。
 
-本次发布包位于 `build/FitnessTracker-0.1.0-android.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），支持 ARM64 和 ARMv7。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
+当前发布包为 `build/FitnessTracker-0.1.1-android.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），支持 ARM64 和 ARMv7。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
+
+- [x] 0.1.1 将应用显示名改为「猛男一号」，使用用户提供的图片生成传统与自适应桌面图标。已核验 APK 中的中文名称、图标资源、版本号和与 0.1.0 一致的签名证书。
+- [x] 修复本地网页预览的 NativeWind 主题初始化错误，验证首页可打开。类型检查、ESLint 和 26 项自动测试通过。
