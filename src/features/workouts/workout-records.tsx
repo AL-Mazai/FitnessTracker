@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { workoutRepository } from '../../database/workout-repository';
 import { formatAmount, formatDecimalInput, parseDecimalInput } from '../../domain/nutrition';
-import { activityLabels, exerciseCategories, exerciseCategoryLabels, intensityLabels, makeWorkoutTiming, workoutActivities, workoutIntensities } from '../../domain/workout';
+import { activityLabels, intensityLabels, makeWorkoutTiming, workoutActivities, workoutIntensities } from '../../domain/workout';
 import type { Exercise, ExerciseCategory, WorkoutActivity, WorkoutInput, WorkoutIntensity, WorkoutSession, WorkoutSet } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { notifyWorkoutsChanged, useDailyWorkouts } from './use-daily-workouts';
