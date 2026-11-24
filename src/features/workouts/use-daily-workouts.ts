@@ -6,9 +6,10 @@ import type { DailyWorkouts } from '../../domain/workout';
 
 const useRevision = create<{ value: number }>(() => ({ value: 0 }));
 export function notifyWorkoutsChanged() { useRevision.setState(({ value }) => ({ value: value + 1 })); }
+export function useWorkoutRevisionNumber() { return useRevision((state) => state.value); }
 
 export function useDailyWorkouts(day: string) {
-  const revision = useRevision((state) => state.value);
+  const revision = useWorkoutRevisionNumber();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ day: string; data: DailyWorkouts | null; error: string | null } | null>(null);
   const reload = useCallback(() => { setResult(null); setRetry((value) => value + 1); }, []);

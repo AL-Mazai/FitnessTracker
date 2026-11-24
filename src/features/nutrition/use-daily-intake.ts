@@ -6,6 +6,8 @@ import type { DailyIntake } from '../../domain/nutrition';
 
 const useIntakeRevision = create<{ revision: number }>(() => ({ revision: 0 }));
 
+export function useIntakeRevisionNumber() { return useIntakeRevision((state) => state.revision); }
+
 export function notifyIntakeChanged(): void {
   useIntakeRevision.setState(({ revision }) => ({ revision: revision + 1 }));
 }
@@ -15,7 +17,7 @@ type Result =
   | { date: string; data: null; error: string };
 
 export function useDailyIntake(date: string) {
-  const revision = useIntakeRevision((state) => state.revision);
+  const revision = useIntakeRevisionNumber();
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const reload = useCallback(() => {

@@ -2,6 +2,7 @@ import { calculateBaseline, validateWorkoutProfile } from '../domain/workout.ts'
 import type { WorkoutProfile } from '../domain/workout.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
+import { upsertWeight } from './weight-write.ts';
 
 export async function readWorkoutProfile(db: NutritionDatabase, today: string): Promise<WorkoutProfile> {
   const profile = await db.getFirstAsync<Omit<WorkoutProfile, 'weightKg'>>(
@@ -43,10 +44,7 @@ export async function writeWorkoutProfile(db: NutritionDatabase, today: string, 
         bmr_sex = excluded.bmr_sex, updated_at_ms = excluded.updated_at_ms
     `, [profile.birthDate, profile.heightCm, profile.bmrSex, timestamp]);
     if (profile.weightKg !== null) {
-      await db.runAsync(`
-        INSERT INTO weight_records (local_date, weight_kg, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?)
-        ON CONFLICT(local_date) DO UPDATE SET weight_kg = excluded.weight_kg, updated_at_ms = excluded.updated_at_ms
-      `, [today, profile.weightKg, timestamp, timestamp]);
+      await upsertWeight(db, today, profile.weightKg, timestamp);
     }
     await refreshBaselineSnapshot(db, today, timestamp);
   });

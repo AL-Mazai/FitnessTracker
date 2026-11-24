@@ -195,7 +195,11 @@ export function calculateBaseline(profile: WorkoutProfile, localDate: string): n
 export function validateWorkoutProfile(profile: WorkoutProfile, today: string): void {
   if (profile.birthDate && (!parseLocalDateKey(profile.birthDate) || profile.birthDate > today)) throw new Error('请输入有效的出生日期。');
   if (profile.heightCm !== null && (!Number.isFinite(profile.heightCm) || profile.heightCm <= 0 || profile.heightCm > 250)) throw new Error('身高须在 0 至 250 cm 之间。');
-  if (profile.weightKg !== null && (!Number.isFinite(profile.weightKg) || profile.weightKg <= 0 || profile.weightKg > 500)) throw new Error('体重须在 0 至 500 kg 之间。');
+  if (profile.weightKg !== null) validateWeightKg(profile.weightKg);
+}
+
+export function validateWeightKg(weightKg: number): void {
+  if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 500) throw new Error('体重须大于 0 且不超过 500 kg。');
 }
 
 export function calculateEnergyBalance(kcal: number | null, daily: DailyWorkouts) {

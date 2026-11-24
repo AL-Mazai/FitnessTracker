@@ -1,37 +1,153 @@
-import { useState } from "react";
-import { Activity, Scale, Utensils } from "lucide-react-native";
-import { View } from "react-native";
+import { router } from 'expo-router';
+import { Activity, Scale, Utensils } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 
-import { FeatureEmpty } from "../../components/feature-empty";
-import { FeatureOption } from "../../components/feature-option";
-import { FeatureScreen } from "../../components/feature-screen";
+import { FeatureOption } from '../../components/feature-option';
+import { FeatureScreen } from '../../components/feature-screen';
+import { dayDistance, mondayOf, rangePage, recentRange, shiftDay, trendPoints } from '../../domain/statistics';
+import type { DateRange, Statistics } from '../../domain/statistics';
+import { exerciseCategories, exerciseCategoryLabels } from '../../domain/workout';
+import { colors } from '../../theme/colors';
+import { useHomeDay } from '../home/home-date-control';
+import { StatButton, StatCard, StatChoices, StatError, StatHeading } from './statistics-controls';
+import { PageControl, RangeSelector } from './statistics-range';
+import type { RangeMode } from './statistics-range';
+import { TrendChart, WeeklyChart } from './trend-chart';
+import { useStatistics } from './use-statistics';
+import { WeightHistory } from './weight-history';
 
 const categories = [
-  { key: "meal", label: "饮食", empty: "记录的热量和营养摄入将在这里显示趋势。", icon: Utensils },
-  { key: "workout", label: "训练", empty: "训练次数、运动消耗和训练部位将在这里汇总。", icon: Activity },
-  { key: "weight", label: "体重", empty: "体重曲线和历史记录将在这里显示。", icon: Scale },
+  { key: 'meal', label: '饮食', hint: '热量和营养摄入趋势', icon: Utensils },
+  { key: 'workout', label: '训练', hint: '消耗、次数和部位', icon: Activity },
+  { key: 'weight', label: '体重', hint: '体重趋势和称重记录', icon: Scale },
 ] as const;
 
-type Category = (typeof categories)[number];
+const metricChoices = [
+  { value: 'kcal', label: '热量', title: '每日热量摄入', unit: 'kcal', color: '#2D7651' },
+  { value: 'proteinG', label: '蛋白质', title: '每日蛋白质摄入', unit: 'g', color: '#2B7775' },
+  { value: 'carbG', label: '碳水', title: '每日碳水摄入', unit: 'g', color: '#9A6A28' },
+  { value: 'fatG', label: '脂肪', title: '每日脂肪摄入', unit: 'g', color: '#9B5573' },
+] as const;
+type Metric = (typeof metricChoices)[number]['value'];
+type Category = (typeof categories)[number]['key'];
+const pageSize = 30;
 
 export default function StatisticsScreen() {
-  const [selected, setSelected] = useState<Category>(categories[0]);
+  const { today } = useHomeDay();
+  const [mode, setMode] = useState<RangeMode>('7');
+  const [custom, setCustom] = useState<DateRange | null>(null);
+  const [category, setCategory] = useState<Category>('meal');
+  const [metric, setMetric] = useState<Metric>('kcal');
+  const range = mode === 'custom' && custom ? custom : recentRange(today, mode === '30' ? 30 : 7);
+  const { data, error, retry } = useStatistics(range);
+
+  function goRecord(entry: 'meal' | 'workout') {
+    router.navigate({ pathname: '/record', params: { entry, date: today, openAdd: '0', recordId: '', request: '', meal: '' } });
+  }
 
   return (
-    <FeatureScreen title="统计" description="查看饮食、训练和体重的长期趋势。">
+    <FeatureScreen title="统计" description="按日期查看摄入、训练与体重变化。">
+      <RangeSelector range={range} mode={mode} today={today} onPreset={setMode} onRange={(next) => {
+        setCustom(next);
+        setMode('custom');
+      }} />
       <View accessibilityRole="tablist" className="flex-row gap-1 rounded-card border border-border bg-surface p-2">
-        {categories.map((category) => (
-          <FeatureOption
-            key={category.key}
-            title={category.label}
-            description={category.empty}
-            icon={category.icon}
-            selected={category.key === selected.key}
-            onPress={() => setSelected(category)}
-          />
+        {categories.map(({ key, label, hint, icon }) => (
+          <FeatureOption key={key} title={label} description={hint} icon={icon} selected={key === category} onPress={() => setCategory(key)} />
         ))}
       </View>
-      <FeatureEmpty title={`暂无${selected.label}数据`} description={selected.empty} icon={selected.icon} />
+      {data ? (
+        <StatisticsPanels key={range.start + range.end} data={data} range={range} category={category} today={today}
+          metricKey={metric} setMetric={setMetric} goRecord={goRecord} />
+      ) : (
+        <StatCard>
+          {error ? <><StatError message="统计数据暂时无法读取。" /><StatButton label="重试" onPress={retry} /></>
+            : <ActivityIndicator accessibilityLabel="正在读取统计数据" color={colors.primary} />}
+        </StatCard>
+      )}
     </FeatureScreen>
+  );
+}
+
+function StatisticsPanels({ data, range, category, today, metricKey, setMetric, goRecord }: {
+  data: Statistics; range: DateRange; category: Category; today: string; metricKey: Metric;
+  setMetric: (metric: Metric) => void; goRecord: (entry: 'meal' | 'workout') => void;
+}) {
+  const [page, setPage] = useState(0);
+  const chart = rangePage(range, page, pageSize);
+  const metric = metricChoices.find(({ value }) => value === metricKey) ?? metricChoices[0];
+  return (
+    <View className="gap-4">
+      <PageControl page={chart.index} total={chart.total} range={chart.range} onChange={setPage} />
+      {category === 'meal' ? (
+        <>
+          <StatCard><StatChoices label="营养指标" options={metricChoices} selected={metricKey} onSelect={setMetric} /></StatCard>
+          <TrendChart key={metric.value + chart.range.end} title={metric.title}
+            points={trendPoints(chart.range, data.meals, (row) => row[metric.value])} unit={metric.unit} color={metric.color}
+            empty="这段时间暂无饮食数据。" note="图表在无饮食记录的日期留空。"
+            action={data.meals.length === 0 ? <StatButton label="去记录饮食" tone="light" onPress={() => goRecord('meal')} /> : undefined}
+          />
+        </>
+      ) : category === 'workout' ? (
+        <WorkoutStatistics data={data} chartRange={chart.range} range={range} goRecord={() => goRecord('workout')} />
+      ) : (
+        <>
+          <TrendChart key={chart.range.end} title="体重变化" points={trendPoints(chart.range, data.weights, ({ weightKg }) => weightKg)}
+            unit="kg" color="#4A678D" weight note="圆点对应实际称重日期。" empty="这段时间暂无体重数据。" />
+          <WeightHistory records={data.weights} today={today} range={range} />
+        </>
+      )}
+    </View>
+  );
+}
+
+function WorkoutStatistics({ data, chartRange, range, goRecord }: {
+  data: Statistics; chartRange: DateRange; range: DateRange; goRecord: () => void;
+}) {
+  const [weekPage, setWeekPage] = useState(0);
+  const weeks = rangePage({ start: mondayOf(range.start), end: mondayOf(range.end) }, weekPage, 8, 7);
+  const counts = new Map(data.weeks.map(({ week, sessions }) => [week, sessions]));
+  const items = Array.from({ length: dayDistance(weeks.range.start, weeks.range.end) / 7 + 1 }, (_, index) => {
+    const week = shiftDay(weeks.range.start, index * 7);
+    return { week, sessions: counts.get(week) ?? 0 };
+  });
+  const points = trendPoints(chartRange, data.workouts, ({ grossKcal }) => grossKcal, 'estimate');
+  const missing = points.some((point) => point.missing === 'estimate');
+
+  return (
+    <>
+      <TrendChart key={chartRange.end} title="每日运动消耗估算" points={points} unit="kcal" color="#317B70"
+        empty={missing ? '这段时间的训练消耗待估算。' : '这段时间暂无运动消耗记录。'}
+        note="无训练日留空。有训练缺少估算时，当日标为待估算。"
+        action={data.workouts.length === 0 ? <StatButton label="去记录训练" tone="light" onPress={goRecord} /> : undefined}
+      />
+      <WeeklyChart weeks={items} />
+      <PageControl page={weeks.index} total={weeks.total} range={weeks.range} onChange={setWeekPage} />
+      <BodyPartChart items={data.bodyParts} />
+    </>
+  );
+}
+
+function BodyPartChart({ items }: { items: Statistics['bodyParts'] }) {
+  const counts = new Map(items.map(({ category, sessions }) => [category, sessions]));
+  const maximum = Math.max(1, ...counts.values());
+  return (
+    <StatCard>
+      <StatHeading>各部位训练频率</StatHeading>
+      <Text className="text-xs leading-5 text-muted">按所选日期统计。同一场训练的同一部位计一次。</Text>
+      {exerciseCategories.map((category) => {
+        const count = counts.get(category) ?? 0;
+        return (
+          <View key={category} className="flex-row items-center gap-2" accessible accessibilityLabel={`${exerciseCategoryLabels[category]} ${count} 次`}>
+            <Text className="w-14 text-sm font-semibold text-text">{exerciseCategoryLabels[category]}</Text>
+            <View className="h-2 flex-1 overflow-hidden rounded-full bg-background">
+              <View className="h-full rounded-full bg-primary" style={{ width: `${(count / maximum) * 100}%` }} />
+            </View>
+            <Text className="min-w-10 text-right text-sm tabular-nums text-muted">{count} 次</Text>
+          </View>
+        );
+      })}
+    </StatCard>
   );
 }

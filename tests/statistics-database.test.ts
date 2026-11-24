@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+
+import { initializeDatabase } from '../src/database/initialize.ts';
+import { createNutritionRepository } from '../src/database/nutrition-data.ts';
+import { createDatabaseRunner } from '../src/database/sqlite-types.ts';
+import { createStatisticsRepository } from '../src/database/statistics-data.ts';
+import { createWeightRepository } from '../src/database/weight-data.ts';
+import { createWorkoutRepository } from '../src/database/workout-data.ts';
+import { refreshBaselineSnapshot } from '../src/database/workout-profile-data.ts';
+import { calculateEnergyBalance, makeWorkoutTiming } from '../src/domain/workout.ts';
+import type { WorkoutInput } from '../src/domain/workout.ts';
+import { adapter } from './sqlite-adapter.ts';
+
+const today = '2025-07-07';
+const friday = '2025-07-04';
+const saturday = '2025-07-05';
+const sunday = '2025-07-06';
+const range = { start: friday, end: today };
+const now = () => new Date(2025, 6, 7, 12);
+const profile = { birthDate: '1990-07-07', heightCm: 175, bmrSex: 'male', weightKg: 70 } as const;
+
+function workout(day: string, start = '08:00', end = '09:00'): WorkoutInput {
+  return {
+    ...makeWorkoutTiming(day, start, end), activity: 'strength', intensity: 'moderate', speedKmh: null,
+    exercises: [
+      { exerciseId: 'exercise-bench-press', name: '杠铃卧推', category: 'chest', durationS: null, sets: [{ reps: 9, weightKg: 35 }] },
+      { exerciseId: 'exercise-push-up', name: '俯卧撑', category: 'chest', durationS: null, sets: [{ reps: 8, weightKg: 0 }] },
+      { exerciseId: 'exercise-squat', name: '杠铃深蹲', category: 'legs', durationS: null, sets: [{ reps: 6, weightKg: 50 }] },
+    ],
+  };
+}
+
+test('stats use meal snapshots, session estimates, local Mondays and distinct body-part sessions', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db);
+  const run = createDatabaseRunner(async () => db);
+  const nutrition = createNutritionRepository(run, now, refreshBaselineSnapshot);
+  const training = createWorkoutRepository(run, now);
+  const stats = createStatisticsRepository(run, now);
+  assert.deepEqual(await stats.getRange(range), { meals: [], workouts: [], weeks: [], bodyParts: [], weights: [] });
+  const base = { kcal: 100, proteinG: 10, carbG: 9, fatG: 3 };
+  const food = await nutrition.saveCustomFood({ name: '测试餐', per100g: base });
+  await nutrition.saveMeal({ mealType: 'breakfast', localDate: friday, foodId: food.id, portionG: 50 });
+  await nutrition.saveMeal({ mealType: 'lunch', localDate: friday, foodId: food.id, portionG: 100 });
+  await nutrition.saveCustomFood({ name: '改版测试餐', per100g: { ...base, kcal: 500 } }, food.id);
+  await nutrition.saveMeal({ mealType: 'snack', localDate: today, foodId: food.id, portionG: 25 });
+  await nutrition.saveMeal({ mealType: 'lunch', localDate: '2025-07-03', foodId: food.id, portionG: 100 });
+
+  const missingId = await training.saveWorkout(workout(friday));
+  await training.saveProfile(profile);
+  const crossMidnight = await training.saveWorkout(workout(friday, '23:30', '00:15'));
+  const sundayId = await training.saveWorkout(workout(sunday));
+  const todayId = await training.saveWorkout(workout(today));
+  await training.saveWorkout(workout('2025-07-03'));
+
+  const data = await stats.getRange(range);
+  assert.deepEqual(data.meals.map(({ day, kcal }) => [day, kcal]), [[friday, 150], [today, 125]]);
+  assert.deepEqual(data.meals[0], { day: friday, kcal: 150, proteinG: 15, carbG: 13.5, fatG: 4.5 });
+  assert.equal(data.workouts.some(({ day }) => day === saturday), false);
+  assert.deepEqual(data.workouts[0], { day: friday, sessions: 2, grossKcal: null });
+  assert.equal(data.workouts[1].grossKcal, (await training.getDailyWorkouts(sunday)).grossKcal);
+  assert.deepEqual(data.weeks, [{ week: '2025-06-30', sessions: 3 }, { week: today, sessions: 1 }]);
+  assert.deepEqual(data.bodyParts, [{ category: 'chest', sessions: 4 }, { category: 'legs', sessions: 4 }]);
+  assert.equal((await stats.getRange({ start: sunday, end: sunday })).workouts[0].sessions, 1);
+  await assert.rejects(stats.getRange({ start: today, end: '2025-07-08' }), /今天/);
+
+  await training.deleteWorkout(missingId);
+  const meal = (await nutrition.getDailyIntake(friday)).meals[0];
+  await nutrition.deleteMeal(meal.id);
+  const edited = await stats.getRange(range);
+  assert.equal(edited.meals[0].kcal, (await nutrition.getDailyIntake(friday)).nutrition.kcal);
+  assert.equal(edited.workouts[0].grossKcal, (await training.getDailyWorkouts(friday)).grossKcal);
+  assert.deepEqual(edited.weeks, [{ week: '2025-06-30', sessions: 2 }, { week: today, sessions: 1 }]);
+  assert.deepEqual((await training.listWorkoutDates()).slice(0, 3), [today, sunday, friday]);
+  assert.ok(crossMidnight && sundayId && todayId);
+});
+
+test('weight CRUD persists by date and refreshes today’s baseline while retaining historical estimates', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fitness-statistics-'));
+  const filename = join(dir, 'data.db');
+  let sqlite = new DatabaseSync(filename);
+  t.after(() => { sqlite.close(); rmSync(dir, { recursive: true, force: true }); });
+  let db = adapter(sqlite);
+  await initializeDatabase(db);
+  const run = createDatabaseRunner(async () => db);
+  let current = new Date(2025, 6, 6, 12);
+  const clock = () => current;
+  const training = createWorkoutRepository(run, clock);
+  const weight = createWeightRepository(run, clock);
+  const stats = createStatisticsRepository(run, clock);
+  await training.saveProfile(profile);
+  await training.saveWorkout(workout(sunday));
+  const previousDay = await training.getDailyWorkouts(sunday);
+
+  current = now();
+  await weight.save(today, 72.25);
+  await weight.save(friday, 71);
+  const recorded = await stats.getRange(range);
+  assert.deepEqual(recorded.weights.map(({ day, weightKg }) => [day, weightKg]), [[friday, 71], [sunday, 70], [today, 72.25]]);
+  const latest = recorded.weights.at(-1)!;
+  await weight.save(today, 72.5);
+  assert.equal((await stats.getRange(range)).weights.at(-1)?.id, latest.id);
+  await weight.save(today, 73.25, latest.id);
+  assert.equal((await training.getProfile()).weightKg, 73.25);
+  assert.deepEqual(await training.getDailyWorkouts(sunday), previousDay);
+  await assert.rejects(weight.save(today, 0), /体重/);
+  await assert.rejects(weight.save('2025-07-08', 60), /日期/);
+  await assert.rejects(weight.save(sunday, 60, latest.id), /不存在/);
+
+  sqlite.close();
+  sqlite = new DatabaseSync(filename);
+  db = adapter(sqlite);
+  await initializeDatabase(db);
+  assert.equal((await stats.getRange(range)).weights.at(-1)?.weightKg, 73.25);
+  await training.saveWorkout(workout(today));
+  const before = await training.getDailyWorkouts(today);
+  await weight.remove(latest.id);
+  const after = await training.getDailyWorkouts(today);
+  assert.equal((await training.getProfile()).weightKg, 70);
+  assert.equal((await stats.getRange(range)).weights.length, 2);
+  assert.deepEqual(after.sessions, before.sessions);
+  assert.ok((after.baselineKcal ?? 0) < (before.baselineKcal ?? 0));
+  const totals = calculateEnergyBalance(1500, after);
+  assert.equal(totals.totalKcal, after.baselineKcal! + after.netKcal!);
+  assert.notEqual(totals.totalKcal, after.baselineKcal! + after.grossKcal!);
+  assert.equal(totals.balanceKcal, 1500 - totals.totalKcal!);
+  assert.deepEqual(await training.getDailyWorkouts(sunday), previousDay);
+});

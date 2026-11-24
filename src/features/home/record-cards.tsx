@@ -111,8 +111,9 @@ export function EnergyBalanceCard({ kcal, hasMeals, workouts }: { kcal: number |
   const { totalKcal, balanceKcal } = workouts ? calculateEnergyBalance(hasMeals ? kcal : null, workouts) : { totalKcal: null, balanceKcal: null };
   const estimate = (value: number) => `约 ${Math.round(value)} kcal`;
   const balanceMetrics = [
-    { label: '饮食摄入', amount: kcal === null ? '—' : `${formatAmount(kcal)} kcal` },
-    { label: '估算运动消耗', amount: !workouts || workouts.grossKcal === null ? '待估算' : estimate(workouts.grossKcal) },
+    { label: '饮食摄入', amount: kcal === null ? '—' : hasMeals ? `${formatAmount(kcal)} kcal` : '暂无饮食' },
+    { label: '估算日常活动基线', amount: workouts?.baselineKcal == null ? '待估算' : estimate(workouts.baselineKcal) },
+    { label: '估算运动净消耗', amount: workouts?.netKcal == null ? '待估算' : estimate(workouts.netKcal) },
     { label: '估算全天总消耗', amount: totalKcal === null ? '待估算' : estimate(totalKcal) },
     { label: '估算热量差', amount: balanceKcal === null ? (kcal !== null && !hasMeals ? '暂无饮食' : '待估算')
       : Math.round(balanceKcal) === 0 ? '约 0 kcal' : `${balanceKcal > 0 ? '盈余' : '缺口'} ${estimate(Math.abs(balanceKcal))}` },
@@ -125,7 +126,7 @@ export function EnergyBalanceCard({ kcal, hasMeals, workouts }: { kcal: number |
           <Text style={styles.energyAmount}>{amount}</Text>
         </View>
       ))}
-      <Text style={styles.balanceNote}>{totalKcal === null ? '全天估算需要身体资料和当日各次训练的估算。' : '全天总消耗包含日常活动基线和运动净消耗。'}</Text>
+      <Text style={styles.balanceNote}>{totalKcal === null ? '全天估算需要可用的日常活动基线和当日各次训练的估算。' : '日常活动基线包含基础代谢，运动净消耗已扣除训练时段的静息消耗。'}</Text>
     </HomePanel>
   );
 }
