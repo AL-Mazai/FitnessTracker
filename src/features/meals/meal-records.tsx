@@ -5,7 +5,7 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
-import { formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
+import { compactFoodName, formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
 import type { MealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { useDailyIntake } from '../nutrition/use-daily-intake';
@@ -75,7 +75,7 @@ function MealDay({ day, initialMeal, initialEditor }: { day: string; initialMeal
             className="min-h-[54px] flex-row items-center gap-2 rounded-control bg-background px-3 py-2"
           >
             <View className="flex-1 gap-0.5">
-              <Text className="font-semibold text-text">{record.foodName}</Text>
+              <Text className="font-semibold text-text">{compactFoodName(record.foodName)}</Text>
               <Text className="text-xs text-muted">{formatAmount(record.portionG)} g · 膳食纤维 {formatFiber(record.nutrition.fiberG)}</Text>
             </View>
             <Text className="shrink text-sm font-semibold text-text">{formatAmount(record.nutrition.kcal)} kcal</Text>

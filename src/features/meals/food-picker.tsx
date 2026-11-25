@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { nutritionRepository } from '../../database/nutrition-repository';
-import { formatAmount, formatDecimalInput, formatFiber, parseDecimalInput, validateCustomFood } from '../../domain/nutrition';
+import { compactFoodName, formatAmount, formatDecimalInput, formatFiber, parseDecimalInput, validateCustomFood } from '../../domain/nutrition';
 import type { Food } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { MealAction, MealError, MealInput, MealLoading, MealPanel, nutritionFields } from './meal-controls';
@@ -126,25 +126,27 @@ export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavin
           </Text>
         </MealPanel>
       ) : (
-        <MealPanel>
-          {current.foods.map((food) => (
+        <View className="rounded-card border border-border bg-surface px-3">
+          {current.foods.map((food, index) => (
             <FoodRow
               key={food.id}
               food={food}
+              separated={index > 0}
               favoritePending={favoritePending}
               onSelect={() => onSelect(food)}
               onToggleFavorite={() => void toggleFavorite(food)}
               onEdit={() => showCustomEditor({ food })}
             />
           ))}
-        </MealPanel>
+        </View>
       )}
     </View>
   );
 }
 
-function FoodRow({ food, onSelect, onToggleFavorite, favoritePending, onEdit }: {
+function FoodRow({ food, separated, onSelect, onToggleFavorite, favoritePending, onEdit }: {
   food: Food;
+  separated: boolean;
   onSelect: () => void;
   onToggleFavorite: () => void;
   favoritePending: boolean;
@@ -153,39 +155,44 @@ function FoodRow({ food, onSelect, onToggleFavorite, favoritePending, onEdit }: 
   const sourceId = food.sourceRef?.match(/food-details\/(\d+)/)?.[1];
   const source = food.sourceType === 'custom' ? '自定义' : sourceId ? `USDA FDC #${sourceId}` : 'USDA FoodData Central';
   const favoriteAction = food.isFavorite ? '取消收藏' : '收藏';
+  const name = compactFoodName(food.name);
 
   return (
-    <View className="flex-row items-center gap-0.5">
-      <Pressable accessibilityRole="button" accessibilityLabel={`选择${food.name}`} onPress={onSelect} className="min-h-[54px] flex-1 flex-row items-center gap-2 py-1">
-        <View className="flex-1 gap-1">
-          <Text className="font-semibold text-text">{food.name}</Text>
-          <Text className="text-xs leading-5 text-muted">
-            {formatAmount(food.per100g.kcal)} kcal / 100 g · {source}
-          </Text>
-          <Text className="text-xs text-muted">膳食纤维 {formatFiber(food.per100g.fiberG)} / 100 g</Text>
+    <View className={`flex-row items-center ${separated ? 'border-t border-border' : ''}`}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`选择${name}`} onPress={onSelect} className="min-w-0 flex-1">
+        <View className="min-h-[64px] flex-row items-center gap-2 py-2">
+          <View className="min-w-0 flex-1 gap-1">
+            <Text className="font-semibold text-text">{name}</Text>
+            <Text className="text-xs leading-5 text-muted">
+              {formatAmount(food.per100g.kcal)} kcal / 100 g · {source}
+            </Text>
+            <Text className="text-xs text-muted">膳食纤维 {formatFiber(food.per100g.fiberG)} / 100 g</Text>
+          </View>
+          <View className="w-5 shrink-0 items-center">
+            <ChevronRight size={16} color={colors.muted} />
+          </View>
         </View>
-        <ChevronRight size={16} color={colors.muted} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${favoriteAction}${food.name}`}
+        accessibilityLabel={`${favoriteAction}${name}`}
         accessibilityState={{ disabled: favoritePending, selected: food.isFavorite }}
         disabled={favoritePending}
         onPress={onToggleFavorite}
-        className="min-h-[46px] min-w-[44px] items-center justify-center rounded-control"
+        className="h-11 w-11 shrink-0 items-center justify-center rounded-control"
       >
         <Heart size={20} color={colors.primary} fill={food.isFavorite ? colors.primary : 'none'} />
       </Pressable>
-      {food.sourceType === 'custom' && (
+      {food.sourceType === 'custom' ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`编辑食物${food.name}`}
+          accessibilityLabel={`编辑食物${name}`}
           onPress={onEdit}
-          className="min-h-[46px] min-w-[44px] items-center justify-center rounded-control"
+          className="h-11 w-11 shrink-0 items-center justify-center rounded-control"
         >
           <Pencil size={17} color={colors.muted} />
         </Pressable>
-      )}
+      ) : <View className="w-11 shrink-0" />}
     </View>
   );
 }

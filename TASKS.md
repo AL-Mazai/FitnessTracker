@@ -80,7 +80,7 @@
 3. 在 `android/` 中运行 `.\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a"`。本机 Windows 构建使用了较短的 CMake 中间目录 `build/c`、`CMAKE_OBJECT_PATH_MAX=250` 和最多两个并行 C++ 编译任务。
 4. 用本地发布密钥重新签名 `android/app/build/outputs/apk/release/app-release.apk`，并保留同一密钥供后续覆盖安装。通过 `apksigner verify --verbose`、`zipalign -c -P 16 4` 和 `aapt dump badging` 核对产物。
 
-当前发布包为 `build/FitnessTracker-0.1.2-android.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），支持 ARM64 和 ARMv7。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
+当前发布包为 `build/FitnessTracker-0.1.3-android.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），支持 ARM64 和 ARMv7。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
 
 - [x] 0.1.1 将应用显示名改为「猛男一号」，使用用户提供的图片生成传统与自适应桌面图标。已核验 APK 中的中文名称、图标资源、版本号和与 0.1.0 一致的签名证书。
 - [x] 修复本地网页预览的 NativeWind 主题初始化错误，验证首页可打开。类型检查、ESLint 和 26 项自动测试通过。
@@ -88,3 +88,6 @@
 - [x] SQLite v3 添加膳食纤维，覆盖食物库、预览、记录详情、首页及趋势。旧内置食物按来源和原重量补齐，未知值保留为空。
 - [x] 类型检查、ESLint 和两种时区下各 27 项自动测试通过。320 px 网页验证了食物名称及摄入值显示、纤维预览和趋势、时间选择确认和取消以及跨午夜时长。0.1.2 签名、对齐检查通过，证书与 0.1.1 一致。
 - [ ] Android 实机覆盖安装后，检查首页食物明细、分钟滚轮及升级前的饮食记录。
+- [x] 0.1.3 将首页餐次标题横向排列，食物明细按行显示，热量和详情箭头右侧对齐。餐次明细与食物列表显示简名，详情保留完整名称。食物库使用固定的选择、收藏和编辑列。
+- [x] 类型检查、ESLint 和 28 项自动测试通过。320 px 网页验证了四餐次标题、明细热量及详情箭头、内置与自定义食物的操作列对齐。APK 已签名并通过对齐检查，证书与 0.1.2 一致。
+- [ ] Android 实机核对 0.1.3 的首页和食物库排版。

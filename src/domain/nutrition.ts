@@ -86,6 +86,11 @@ export function formatFiber(amount: number | null): string {
   return amount === null ? '未标注' : `${formatAmount(amount)} g`;
 }
 
+export function compactFoodName(name: string): string {
+  const trimmed = name.trim();
+  return trimmed.replace(/(?:\s*(?:（[^（）]*）|\([^()]*\)))+$/u, '').trimEnd() || trimmed;
+}
+
 export function formatDecimalInput(amount: number): string {
   const value = String(amount);
   const [coefficient, exponent] = value.split('e-');

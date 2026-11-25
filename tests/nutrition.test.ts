@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   calculateNutrition,
+  compactFoodName,
   emptyGoals,
   formatAmount,
   formatDecimalInput,
@@ -14,6 +15,14 @@ import {
   validatePortion,
   validateWaterVolume,
 } from '../src/domain/nutrition.ts';
+
+test('compacts trailing food notes while preserving names and parentheses within a name', () => {
+  assert.equal(compactFoodName('全脂牛奶（脂肪 3.25%）'), '全脂牛奶');
+  assert.equal(compactFoodName('米饭 (无盐)（熟） '), '米饭');
+  assert.equal(compactFoodName('蒸紫薯'), '蒸紫薯');
+  assert.equal(compactFoodName('燕麦（原味）酸奶'), '燕麦（原味）酸奶');
+  assert.equal(compactFoodName('（自定义）'), '（自定义）');
+});
 
 test('scales all nutrition values and only rounds at display time', () => {
   const nutrition = calculateNutrition({ kcal: 165, proteinG: 31.02, carbG: 6, fatG: 3.57, fiberG: 2.6 }, 150.5);

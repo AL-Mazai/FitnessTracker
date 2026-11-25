@@ -1,7 +1,7 @@
-import { Coffee, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
+import { ChevronRight, Coffee, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
+import { compactFoodName, formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
 import type { MealRecord, MealType } from '../../domain/nutrition';
 import { activityLabels, calculateEnergyBalance, workoutTimeFields } from '../../domain/workout';
 import type { DailyWorkouts } from '../../domain/workout';
@@ -25,38 +25,54 @@ export function MealCard({ records, onMealPress }: {
         const label = mealLabels[key];
         const items = records.filter((record) => record.mealType === key);
         return (
-          <View key={key} style={index !== 0 ? styles.separator : undefined}>
+          <View key={key} style={[styles.mealGroup, index !== 0 && styles.separator]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`添加${label}食物`}
               onPress={() => onMealPress(key)}
-              style={({ pressed }) => [styles.mealLine, pressed && styles.pressed]}
+              android_ripple={{ color: colors.primarySoft }}
             >
-              <View className="items-center justify-center" style={[styles.mealIcon, { backgroundColor: tint }]}>
-                <Icon color={ink} size={18} strokeWidth={1.8} />
-              </View>
-              <View className="flex-1">
-                <Text style={styles.mealTitle}>{label}</Text>
-                <Text style={styles.muted}>{items.length === 0 ? '暂无食物' : `${items.length} 项食物`}</Text>
-              </View>
-              <Plus color={colors.primary} size={19} strokeWidth={1.7} />
-            </Pressable>
-            {items.map((record) => (
-              <Pressable
-                key={record.id}
-                accessibilityRole="button"
-                accessibilityLabel={`查看${label}：${record.foodName}，${formatAmount(record.portionG)} g，${formatAmount(record.nutrition.kcal)} kcal，膳食纤维 ${formatFiber(record.nutrition.fiberG)}`}
-                onPress={() => onMealPress(key, record.id)}
-                style={({ pressed }) => [styles.foodLine, pressed && styles.pressed]}
-              >
-                <Text style={styles.mealTitle}>{record.foodName}</Text>
-                <View style={styles.foodMeta}>
-                  <Text style={styles.muted}>{formatAmount(record.portionG)} g</Text>
-                  <Text style={styles.muted}>膳食纤维 {formatFiber(record.nutrition.fiberG)}</Text>
-                  <Text style={styles.foodEnergy}>{formatAmount(record.nutrition.kcal)} kcal</Text>
+              <View style={styles.mealLine}>
+                <View style={[styles.mealIcon, { backgroundColor: tint }]}>
+                  <Icon color={ink} size={18} strokeWidth={1.8} />
                 </View>
-              </Pressable>
-            ))}
+                <View style={styles.mealCopy}>
+                  <Text style={styles.mealTitle}>{label}</Text>
+                  <Text style={styles.muted}>{items.length === 0 ? '暂无食物' : `${items.length} 项食物`}</Text>
+                </View>
+                <View style={styles.mealAdd}>
+                  <Plus color={colors.primary} size={19} strokeWidth={1.7} />
+                </View>
+              </View>
+            </Pressable>
+            {items.length > 0 && (
+              <View style={styles.mealFoods}>
+                {items.map((record, itemIndex) => {
+                  const name = compactFoodName(record.foodName);
+                  const weight = `${formatAmount(record.portionG)} g`;
+                  const energy = `${formatAmount(record.nutrition.kcal)} kcal`;
+                  const fiber = `膳食纤维 ${formatFiber(record.nutrition.fiberG)}`;
+                  return (
+                    <Pressable
+                      key={record.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`查看${label}：${name}，${weight}，${energy}，${fiber}`}
+                      onPress={() => onMealPress(key, record.id)}
+                      android_ripple={{ color: colors.primarySoft }}
+                    >
+                      <View style={[styles.foodLine, itemIndex !== 0 && styles.separator]}>
+                        <View style={styles.mealCopy}>
+                          <Text style={styles.foodName}>{name}</Text>
+                          <Text style={styles.muted}>{weight} · {fiber}</Text>
+                        </View>
+                        <Text style={styles.foodEnergy}>{energy}</Text>
+                        <View style={styles.foodArrow}><ChevronRight size={15} color={colors.muted} /></View>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
         );
       })}
@@ -133,26 +149,29 @@ export function EnergyBalanceCard({ kcal, hasMeals, workouts }: { kcal: number |
 }
 
 const styles = StyleSheet.create({
+  mealGroup: { paddingVertical: 5, gap: 5 },
   mealLine: {
-    minHeight: 60,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 2,
+    gap: 10,
+  },
+  mealIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  mealCopy: { flex: 1, minWidth: 0, gap: 2 },
+  mealAdd: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
+  mealTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  mealFoods: { backgroundColor: colors.background, borderRadius: 12, overflow: 'hidden' },
+  foodLine: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  mealIcon: { width: 38, height: 38, borderRadius: 12 },
-  mealTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  foodLine: {
-    minHeight: 48,
-    gap: 4,
-    marginLeft: 12,
-    paddingVertical: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  foodMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
-  foodEnergy: { color: colors.muted, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  foodName: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  foodEnergy: { maxWidth: '38%', textAlign: 'right', color: colors.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  foodArrow: { width: 15, alignItems: 'center', flexShrink: 0 },
   muted: { color: colors.muted, fontSize: 12 },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   pressed: { opacity: 0.62 },
