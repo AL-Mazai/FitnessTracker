@@ -16,7 +16,7 @@ import { adapter } from './sqlite-adapter.ts';
 const today = '2025-03-10';
 const yesterday = '2025-03-09';
 const testTime = new Date(2025, 2, 10, 12);
-const per100g = { kcal: 128.4, proteinG: 7.25, carbG: 14.2, fatG: 4.21 };
+const per100g = { kcal: 128.4, proteinG: 7.25, carbG: 14.2, fatG: 4.21, fiberG: 2.65 };
 
 test('migration seeds a new file, and reopen retains custom foods, favorites, and all four meals', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fitness-tracker-sqlite-'));
@@ -87,7 +87,7 @@ test('historical meal snapshots survive food edits and removal, and change only 
   assert.equal(original.foodName, '原食物');
   assert.deepEqual(original.nutrition, calculateNutrition(per100g, 150.5));
 
-  const changed = { ...per100g, kcal: 200 };
+  const changed = { ...per100g, kcal: 200, fiberG: 6 };
   await repo.saveCustomFood({ name: '新版食物', per100g: changed }, food.id);
   assert.deepEqual((await repo.getDailyIntake(yesterday)).meals, [original]);
 
@@ -162,6 +162,62 @@ test('failed migration rolls back schema and version, then preserves existing ro
   await initializeDatabase(db);
   assert.equal((await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []))?.user_version, DATABASE_VERSION);
   assert.equal((await db.getFirstAsync<{ name: string }>('SELECT name FROM existing_local_data', []))?.name, '保留');
+});
+
+test('v2 fiber migration backfills linked USDA meals and preserves unknown historical snapshots', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db, 2);
+  sqlite.exec(`
+    INSERT INTO foods (
+      id, name, kcal_per_100g, protein_g_per_100g, carb_g_per_100g, fat_g_per_100g,
+      source_type, is_favorite, created_at_ms, updated_at_ms
+    ) VALUES ('legacy-custom', '旧食物', 200, 10, 25, 6, 'custom', 1, 0, 0);
+    INSERT INTO meal_records (
+      id, local_date, meal_type, food_id, food_name_snapshot,
+      kcal_per_100g_snapshot, protein_g_per_100g_snapshot, carb_g_per_100g_snapshot, fat_g_per_100g_snapshot,
+      portion_g, kcal, protein_g, carb_g, fat_g, created_at_ms, updated_at_ms
+    ) VALUES
+      ('rice', '${today}', 'lunch', 'usda-sr-169757', '旧白米饭', 120, 2, 26, 0.2, 150, 180, 3, 39, 0.3, 5, 6),
+      ('milk', '${today}', 'breakfast', 'usda-sr-172217', '牛奶', 61, 3.15, 4.78, 3.27, 100, 61, 3.15, 4.78, 3.27, 0, 0),
+      ('custom', '${yesterday}', 'dinner', 'legacy-custom', '旧食物', 200, 10, 25, 6, 100, 200, 10, 25, 6, 0, 0),
+      ('removed', '${yesterday}', 'snack', NULL, '找不到来源', 150, 4, 20, 6, 100, 150, 4, 20, 6, 0, 0);
+  `);
+  const legacyRows = sqlite.prepare('SELECT id, food_name_snapshot, kcal, protein_g, carb_g, fat_g, updated_at_ms FROM meal_records ORDER BY id');
+  const before = legacyRows.all();
+  const version = () => db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
+  const failingDb: NutritionDatabase = {
+    ...db,
+    async execAsync(sql) {
+      if (sql.includes('SET (fiber_g_per_100g_snapshot, fiber_g)')) throw new Error('Backfill interrupted');
+      return db.execAsync(sql);
+    },
+  };
+  await assert.rejects(initializeDatabase(failingDb), /Backfill interrupted/);
+  assert.equal((await version())?.user_version, 2);
+  assert.deepEqual(legacyRows.all(), before);
+  assert.equal(sqlite.prepare("SELECT 1 FROM pragma_table_info('meal_records') WHERE name = 'fiber_g'").get(), undefined);
+
+  await initializeDatabase(db);
+  const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
+  assert.equal((await version())?.user_version, 3);
+  assert.deepEqual(legacyRows.all(), before);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+  const daily = await repo.getDailyIntake(today);
+  const rice = daily.meals.find(({ id }) => id === 'rice')!;
+  assert.equal(rice.per100g.fiberG, 0.4);
+  assert.ok(rice.nutrition.fiberG !== null && Math.abs(rice.nutrition.fiberG - 0.6) < 1e-9);
+  assert.equal(daily.meals.find(({ id }) => id === 'milk')?.nutrition.fiberG, 0);
+  assert.equal(daily.nutrition.fiberG, rice.nutrition.fiberG);
+  assert.equal((await repo.searchFoods('', true))[0].per100g.fiberG, null);
+  const older = await repo.getDailyIntake(yesterday);
+  assert.equal(older.meals.length, 2);
+  assert.ok(older.meals.every(({ nutrition }) => nutrition.fiberG === null));
+  assert.equal(older.nutrition.fiberG, null);
+  await repo.saveCustomFood({ name: '旧食物', per100g: { ...per100g, fiberG: 4 } }, 'legacy-custom');
+  await repo.saveMeal({ id: 'custom', localDate: yesterday, mealType: 'dinner', portionG: 200 });
+  assert.equal((await repo.getDailyIntake(yesterday)).meals[0].nutrition.fiberG, null);
 });
 
 test('invalid data and failed daily snapshot writes leave meal and profile records unchanged', async (t) => {

@@ -5,20 +5,17 @@ import { Pressable, Text, View } from 'react-native';
 import { workoutRepository } from '../../database/workout-repository';
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
 import { formatAmount, formatDecimalInput, parseDecimalInput } from '../../domain/nutrition';
-import { activityLabels, exerciseCategoryLabels, intensityLabels, makeWorkoutTiming, validateWorkout, workoutActivities, workoutIntensities, workoutTimeFields } from '../../domain/workout';
+import { activityLabels, exerciseCategoryLabels, formatClock, intensityLabels, makeWorkoutTiming, validateWorkout, workoutActivities, workoutIntensities, workoutTimeFields } from '../../domain/workout';
 import type { Exercise, WorkoutActivity, WorkoutExercise, WorkoutInput, WorkoutIntensity, WorkoutSession } from '../../domain/workout';
 import { ExercisePicker } from './exercise-picker';
 import { notifyWorkoutsChanged } from './use-daily-workouts';
 import { WorkoutAction, WorkoutChoice, WorkoutError, WorkoutField, WorkoutPanel } from './workout-controls';
+import { WorkoutTimeField } from './workout-time-field';
 
 type SetDraft = { key: number; weight: string; reps: string };
 type MovementDraft = Omit<WorkoutExercise, 'sets' | 'durationS'> & { key: number; duration: string; sets: SetDraft[] };
 const activities = workoutActivities.map((value) => ({ value, label: activityLabels[value] }));
 const intensities = workoutIntensities.map((value) => ({ value, label: intensityLabels[value] }));
-
-function clock(value: Date) {
-  return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
-}
 
 function optionalNumber(input: string, error: string): number | null {
   if (!input.trim()) return null;
@@ -62,7 +59,7 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
   const lock = useRef(false);
 
   let timing: ReturnType<typeof makeWorkoutTiming> | null = null;
-  let timingError = '请填写训练开始和结束时间。';
+  let timingError = '请选择训练开始和结束时间。';
   try {
     timing = session && start === originalClock?.start && end === originalClock?.end ? session : makeWorkoutTiming(day, start, end);
   } catch (cause) {
@@ -145,13 +142,16 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
       <WorkoutPanel>
         <Text accessibilityRole="header" className="text-lg font-bold text-text">训练时间</Text>
         <View className="flex-row gap-2">
-          <View className="flex-1"><WorkoutField label="开始时间" value={start} onChange={setStart} maxLength={5} placeholder="例如 18:00" disabled={pending} /></View>
-          <View className="flex-1"><WorkoutField label="结束时间" value={end} onChange={setEnd} maxLength={5} placeholder="例如 19:00" disabled={pending} /></View>
+          <WorkoutTimeField label="开始时间" value={start} onChange={setStart} disabled={pending} />
+          <WorkoutTimeField label="结束时间" value={end} onChange={setEnd} disabled={pending} />
         </View>
         <Text className="text-xs leading-5 text-muted">
-          {timing ? `时长 ${formatAmount(timing.durationS / 60)} 分钟` : '输入 24 小时制时间。结束早于开始时按次日计算。'}
+          {timing ? `时长 ${formatAmount(timing.durationS / 60)} 分钟` : start && end ? timingError : '结束早于开始时按次日计算。'}
         </Text>
-        <WorkoutAction label="结束时间填现在" tone="secondary" disabled={pending} onPress={() => setEnd(clock(new Date()))} />
+        <WorkoutAction label="结束时间填现在" tone="secondary" disabled={pending} onPress={() => {
+          const now = new Date();
+          setEnd(formatClock(now.getHours(), now.getMinutes()));
+        }} />
       </WorkoutPanel>
       <WorkoutPanel>
         <Text accessibilityRole="header" className="text-lg font-bold text-text">运动消耗估算</Text>

@@ -17,10 +17,11 @@ export type Nutrition = {
   proteinG: number;
   carbG: number;
   fatG: number;
+  fiberG: number | null;
 };
 
 export type NutritionGoals = {
-  [Key in keyof Nutrition | 'waterMl']: number | null;
+  [Key in Exclude<keyof Nutrition, 'fiberG'> | 'waterMl']: number | null;
 };
 
 export type CustomFoodInput = { name: string; per100g: Nutrition };
@@ -81,6 +82,10 @@ export function formatAmount(amount: number): string {
   return amountFormatter.format(amount);
 }
 
+export function formatFiber(amount: number | null): string {
+  return amount === null ? '未标注' : `${formatAmount(amount)} g`;
+}
+
 export function formatDecimalInput(amount: number): string {
   const value = String(amount);
   const [coefficient, exponent] = value.split('e-');
@@ -103,6 +108,9 @@ export function validateNutrition(nutrition: Nutrition): void {
   const macros = [nutrition.proteinG, nutrition.carbG, nutrition.fatG];
   if (macros.some((amount) => !Number.isFinite(amount) || amount < 0 || amount > 100)) {
     throw new Error('每 100 g 的蛋白质、碳水和脂肪须分别在 0 至 100 g 之间。');
+  }
+  if (nutrition.fiberG !== null && (!Number.isFinite(nutrition.fiberG) || nutrition.fiberG < 0 || nutrition.fiberG > 100)) {
+    throw new Error('每 100 g 的膳食纤维须在 0 至 100 g 之间，未知时可留空。');
   }
 }
 
@@ -133,5 +141,6 @@ export function calculateNutrition(per100g: Nutrition, portionG: number): Nutrit
     proteinG: per100g.proteinG * factor,
     carbG: per100g.carbG * factor,
     fatG: per100g.fatG * factor,
+    fiberG: per100g.fiberG === null ? null : per100g.fiberG * factor,
   };
 }

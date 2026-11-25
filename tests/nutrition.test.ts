@@ -6,6 +6,7 @@ import {
   emptyGoals,
   formatAmount,
   formatDecimalInput,
+  formatFiber,
   isMealType,
   parseDecimalInput,
   validateCustomFood,
@@ -14,12 +15,17 @@ import {
   validateWaterVolume,
 } from '../src/domain/nutrition.ts';
 
-test('scales all four nutrients and only rounds at display time', () => {
-  const nutrition = calculateNutrition({ kcal: 165, proteinG: 31.02, carbG: 0, fatG: 3.57 }, 150.5);
+test('scales all nutrition values and only rounds at display time', () => {
+  const nutrition = calculateNutrition({ kcal: 165, proteinG: 31.02, carbG: 6, fatG: 3.57, fiberG: 2.6 }, 150.5);
   assert.ok(Math.abs(nutrition.kcal - 248.325) < 1e-10);
   assert.ok(Math.abs(nutrition.proteinG - 46.6851) < 1e-10);
-  assert.equal(nutrition.carbG, 0);
+  assert.ok(Math.abs(nutrition.carbG - 9.03) < 1e-10);
   assert.equal(formatAmount(nutrition.fatG), '5.37');
+  assert.ok(nutrition.fiberG !== null && Math.abs(nutrition.fiberG - 3.913) < 1e-10);
+  assert.equal(formatFiber(nutrition.fiberG), '3.91 g');
+  assert.equal(calculateNutrition({ ...nutrition, fiberG: null }, 25).fiberG, null);
+  assert.equal(formatFiber(0), '0 g');
+  assert.equal(formatFiber(null), '未标注');
 });
 
 test('accepts decimal keyboard input and rejects missing or malformed numbers', () => {
@@ -39,10 +45,13 @@ test('accepts decimal keyboard input and rejects missing or malformed numbers', 
 test('validates domain ranges and all four meal keys', () => {
   for (const meal of ['breakfast', 'lunch', 'dinner', 'snack']) assert.ok(isMealType(meal));
   assert.equal(isMealType('toString'), false);
-  const food = { name: '燕麦', per100g: { kcal: 380, proteinG: 13, carbG: 68, fatG: 7 } };
+  const food = { name: '燕麦', per100g: { kcal: 380, proteinG: 13, carbG: 68, fatG: 7, fiberG: 10 } };
   assert.doesNotThrow(() => validateCustomFood(food));
   assert.throws(() => validateCustomFood({ ...food, name: ' ' }));
   assert.throws(() => validateCustomFood({ ...food, per100g: { ...food.per100g, proteinG: -1 } }));
+  for (const fiberG of [-1, 101, NaN, Infinity]) {
+    assert.throws(() => validateCustomFood({ ...food, per100g: { ...food.per100g, fiberG } }), /膳食纤维/);
+  }
   assert.throws(() => validateGoals({ ...emptyGoals, kcal: 0 }));
   assert.doesNotThrow(() => validateGoals({ ...emptyGoals, kcal: 1750.5, waterMl: 2000 }));
   assert.throws(() => validateWaterVolume(15.5));

@@ -13,6 +13,7 @@ import { StatButton, StatCard, StatHeading } from './statistics-controls';
 const axisWidth = 39;
 const chartHeight = 144;
 const labelStyle = { color: colors.muted, fontSize: 11 };
+const missingLabels = { estimate: '待估算', fiber: '膳食纤维未标注' } as const;
 
 export function shortDate(day: string) {
   return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
@@ -94,7 +95,7 @@ export function TrendChart({ title, points, unit, color, empty, weight = false, 
         <>
           <StatButton label={showValues ? '收起明细' : '查看明细'} tone="light" onPress={() => setShowValues((value) => !value)} />
           {showValues && supplied.slice().reverse().map(({ day, value, missing }) => (
-            <ValueRow key={day} label={day} value={value === null ? (missing === 'estimate' ? '待估算' : '无记录') : `${formatAmount(value)} ${unit}`} />
+            <ValueRow key={day} label={day} value={value === null ? (missing ? missingLabels[missing] : '无记录') : `${formatAmount(value)} ${unit}`} />
           ))}
         </>
       )}

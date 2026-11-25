@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { nutritionRepository } from '../../database/nutrition-repository';
-import { formatAmount, formatDecimalInput, parseDecimalInput, validateCustomFood } from '../../domain/nutrition';
+import { formatAmount, formatDecimalInput, formatFiber, parseDecimalInput, validateCustomFood } from '../../domain/nutrition';
 import type { Food } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { MealAction, MealError, MealInput, MealLoading, MealPanel, nutritionFields } from './meal-controls';
@@ -162,6 +162,7 @@ function FoodRow({ food, onSelect, onToggleFavorite, favoritePending, onEdit }: 
           <Text className="text-xs leading-5 text-muted">
             {formatAmount(food.per100g.kcal)} kcal / 100 g · {source}
           </Text>
+          <Text className="text-xs text-muted">膳食纤维 {formatFiber(food.per100g.fiberG)} / 100 g</Text>
         </View>
         <ChevronRight size={16} color={colors.muted} />
       </Pressable>
@@ -201,6 +202,7 @@ function CustomFoodForm({ food, onSaved, onCancel, onSavingChange }: {
     proteinG: food ? formatDecimalInput(food.per100g.proteinG) : '',
     carbG: food ? formatDecimalInput(food.per100g.carbG) : '',
     fatG: food ? formatDecimalInput(food.per100g.fatG) : '',
+    fiberG: food?.per100g.fiberG == null ? '' : formatDecimalInput(food.per100g.fiberG),
   });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -216,7 +218,12 @@ function CustomFoodForm({ food, onSaved, onCancel, onSavingChange }: {
       setError('请输入每 100 g 的四项营养数值。没有的项目可填写 0。');
       return;
     }
-    const input = { name, per100g: { kcal, proteinG, carbG, fatG } };
+    const fiberG = parseDecimalInput(values.fiberG);
+    if (fiberG === null && values.fiberG.trim()) {
+      setError('请输入有效的膳食纤维数值，未知时可留空。');
+      return;
+    }
+    const input = { name, per100g: { kcal, proteinG, carbG, fatG, fiberG } };
     try {
       validateCustomFood(input);
     } catch (validationError) {
@@ -253,7 +260,7 @@ function CustomFoodForm({ food, onSaved, onCancel, onSavingChange }: {
       {nutritionFields.map(({ key, label, unit }) => (
         <MealInput
           key={key}
-          label={`${label}（${unit}）`}
+          label={`${label}（${unit}${key === 'fiberG' ? '，可选' : ''}）`}
           value={values[key]}
           editable={!pending}
           numeric

@@ -11,7 +11,8 @@ export function createStatisticsRepository(run: DatabaseRunner, now: () => Date 
         const bounds = [range.start, range.end];
         const meals = await db.getAllAsync<DailyMealTotals>(`
           SELECT local_date AS day, SUM(kcal) AS kcal,
-            SUM(protein_g) AS proteinG, SUM(carb_g) AS carbG, SUM(fat_g) AS fatG
+            SUM(protein_g) AS proteinG, SUM(carb_g) AS carbG, SUM(fat_g) AS fatG,
+            CASE WHEN COUNT(fiber_g) = COUNT(*) THEN SUM(fiber_g) END AS fiberG
           FROM meal_records WHERE local_date BETWEEN ? AND ?
           GROUP BY local_date ORDER BY local_date
         `, bounds);

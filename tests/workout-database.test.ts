@@ -40,17 +40,28 @@ test('v1 upgrade preserves nutrition and reopen preserves workouts, sets and MET
   assert.equal(await db.getFirstAsync('SELECT name FROM sqlite_schema WHERE name=?', ['exercises']), null);
   const run = createDatabaseRunner(async () => db);
   const nutrition = createNutritionRepository(run, now);
-  const food = await nutrition.saveCustomFood({ name: '豆腐', per100g: { kcal: 90, proteinG: 8, carbG: 3, fatG: 5 } });
-  await nutrition.setFoodFavorite(food.id, true);
-  await nutrition.saveMeal({ localDate: today, mealType: 'lunch', foodId: food.id, portionG: 150 });
+  sqlite.exec(`
+    INSERT INTO foods (
+      id, name, kcal_per_100g, protein_g_per_100g, carb_g_per_100g, fat_g_per_100g,
+      source_type, is_favorite, created_at_ms, updated_at_ms
+    ) VALUES ('legacy-tofu', '豆腐', 90, 8, 3, 5, 'custom', 1, 0, 0);
+    INSERT INTO meal_records (
+      id, local_date, meal_type, food_id, food_name_snapshot,
+      kcal_per_100g_snapshot, protein_g_per_100g_snapshot, carb_g_per_100g_snapshot, fat_g_per_100g_snapshot,
+      portion_g, kcal, protein_g, carb_g, fat_g, created_at_ms, updated_at_ms
+    ) VALUES ('legacy-meal', '${today}', 'lunch', 'legacy-tofu', '豆腐', 90, 8, 3, 5, 150, 135, 12, 4.5, 7.5, 0, 0);
+  `);
   await nutrition.saveWater({ localDate: today, volumeMl: 300 });
   await nutrition.saveGoals(today, { ...emptyGoals, kcal: 2000 });
-  const previous = await nutrition.getDailyIntake(today);
 
   await initializeDatabase(db);
   assert.equal((await getVersion())?.user_version, DATABASE_VERSION);
-  assert.deepEqual(await nutrition.getDailyIntake(today), previous);
-  assert.equal((await nutrition.searchFoods('', true))[0].id, food.id);
+  const restored = await nutrition.getDailyIntake(today);
+  assert.equal(restored.waterMl, 300);
+  assert.equal(restored.goals.kcal, 2000);
+  assert.deepEqual(restored.nutrition, { kcal: 135, proteinG: 12, carbG: 4.5, fatG: 7.5, fiberG: null });
+  assert.equal(restored.meals[0].id, 'legacy-meal');
+  assert.equal((await nutrition.searchFoods('', true))[0].id, 'legacy-tofu');
   const repository = createWorkoutRepository(run, now);
   const catalog = await repository.listExercises();
   assert.equal(catalog.length, 15);
@@ -81,7 +92,7 @@ test('v1 upgrade preserves nutrition and reopen preserves workouts, sets and MET
   assert.deepEqual(await repository.listWorkoutDates(), []);
   assert.deepEqual(await db.getAllAsync('SELECT id FROM exercise_sets', []), []);
   assert.deepEqual(await db.getAllAsync('PRAGMA foreign_key_check', []), []);
-  assert.deepEqual(await nutrition.getDailyIntake(today), previous);
+  assert.deepEqual(await nutrition.getDailyIntake(today), restored);
 });
 
 test('shared database queue isolates nutrition from a rolled-back workout edit', async (t) => {

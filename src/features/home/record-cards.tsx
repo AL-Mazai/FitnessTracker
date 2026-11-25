@@ -1,7 +1,7 @@
 import { Coffee, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatAmount, mealLabels } from '../../domain/nutrition';
+import { formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
 import type { MealRecord, MealType } from '../../domain/nutrition';
 import { activityLabels, calculateEnergyBalance, workoutTimeFields } from '../../domain/workout';
 import type { DailyWorkouts } from '../../domain/workout';
@@ -45,15 +45,16 @@ export function MealCard({ records, onMealPress }: {
               <Pressable
                 key={record.id}
                 accessibilityRole="button"
-                accessibilityLabel={`查看${label}：${record.foodName}，${formatAmount(record.portionG)} g，${formatAmount(record.nutrition.kcal)} kcal`}
+                accessibilityLabel={`查看${label}：${record.foodName}，${formatAmount(record.portionG)} g，${formatAmount(record.nutrition.kcal)} kcal，膳食纤维 ${formatFiber(record.nutrition.fiberG)}`}
                 onPress={() => onMealPress(key, record.id)}
                 style={({ pressed }) => [styles.foodLine, pressed && styles.pressed]}
               >
-                <View className="flex-1">
-                  <Text className="font-medium text-text">{record.foodName}</Text>
+                <Text style={styles.mealTitle}>{record.foodName}</Text>
+                <View style={styles.foodMeta}>
                   <Text style={styles.muted}>{formatAmount(record.portionG)} g</Text>
+                  <Text style={styles.muted}>膳食纤维 {formatFiber(record.nutrition.fiberG)}</Text>
+                  <Text style={styles.foodEnergy}>{formatAmount(record.nutrition.kcal)} kcal</Text>
                 </View>
-                <Text style={styles.energyAmount}>{formatAmount(record.nutrition.kcal)} kcal</Text>
               </Pressable>
             ))}
           </View>
@@ -144,14 +145,14 @@ const styles = StyleSheet.create({
   mealTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   foodLine: {
     minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginLeft: 52,
-    paddingVertical: 5,
+    gap: 4,
+    marginLeft: 12,
+    paddingVertical: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
+  foodMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
+  foodEnergy: { color: colors.muted, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   muted: { color: colors.muted, fontSize: 12 },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   pressed: { opacity: 0.62 },

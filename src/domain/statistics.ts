@@ -16,7 +16,7 @@ export type Statistics = {
   weights: WeightRecord[];
 };
 
-export type TrendPoint = { day: string; value: number | null; missing?: 'estimate' };
+export type TrendPoint = { day: string; value: number | null; missing?: 'estimate' | 'fiber' };
 const msPerDay = 86400000;
 
 export function dayDistance(start: string, end: string): number {

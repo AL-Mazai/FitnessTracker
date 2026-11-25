@@ -28,6 +28,7 @@ const metricChoices = [
   { value: 'proteinG', label: '蛋白质', title: '每日蛋白质摄入', unit: 'g', color: '#2B7775' },
   { value: 'carbG', label: '碳水', title: '每日碳水摄入', unit: 'g', color: '#9A6A28' },
   { value: 'fatG', label: '脂肪', title: '每日脂肪摄入', unit: 'g', color: '#9B5573' },
+  { value: 'fiberG', label: '膳食纤维', title: '每日膳食纤维摄入', unit: 'g', color: '#59743D' },
 ] as const;
 type Metric = (typeof metricChoices)[number]['value'];
 type Category = (typeof categories)[number]['key'];
@@ -84,8 +85,9 @@ function StatisticsPanels({ data, range, category, today, metricKey, setMetric, 
         <>
           <StatCard><StatChoices label="营养指标" options={metricChoices} selected={metricKey} onSelect={setMetric} /></StatCard>
           <TrendChart key={metric.value + chart.range.end} title={metric.title}
-            points={trendPoints(chart.range, data.meals, (row) => row[metric.value])} unit={metric.unit} color={metric.color}
-            empty="这段时间暂无饮食数据。" note="图表在无饮食记录的日期留空。"
+            points={trendPoints(chart.range, data.meals, (row) => row[metric.value], metric.value === 'fiberG' ? 'fiber' : undefined)} unit={metric.unit} color={metric.color}
+            empty={metric.value === 'fiberG' ? '这段时间暂无完整的膳食纤维数据。' : '这段时间暂无饮食数据。'}
+            note={metric.value === 'fiberG' ? '无记录或有食物未标注膳食纤维的日期留空。' : '图表在无饮食记录的日期留空。'}
             action={data.meals.length === 0 ? <StatButton label="去记录饮食" tone="light" onPress={() => goRecord('meal')} /> : undefined}
           />
         </>

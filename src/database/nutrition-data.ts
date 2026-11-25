@@ -41,20 +41,22 @@ type MealRow = Omit<MealRecord, 'per100g' | 'nutrition'> & Nutrition & {
   proteinBase: number;
   carbBase: number;
   fatBase: number;
+  fiberBase: number | null;
 };
 
 const foodColumns = `
   id, name, source_type AS sourceType, source_ref AS sourceRef, is_favorite AS isFavorite,
   kcal_per_100g AS kcal, protein_g_per_100g AS proteinG,
-  carb_g_per_100g AS carbG, fat_g_per_100g AS fatG
+  carb_g_per_100g AS carbG, fat_g_per_100g AS fatG, fiber_g_per_100g AS fiberG
 `;
 
 const mealColumns = `
   id, local_date AS localDate, meal_type AS mealType, food_id AS foodId,
   food_name_snapshot AS foodName, portion_g AS portionG, kcal,
-  protein_g AS proteinG, carb_g AS carbG, fat_g AS fatG,
+  protein_g AS proteinG, carb_g AS carbG, fat_g AS fatG, fiber_g AS fiberG,
   kcal_per_100g_snapshot AS kcalBase, protein_g_per_100g_snapshot AS proteinBase,
-  carb_g_per_100g_snapshot AS carbBase, fat_g_per_100g_snapshot AS fatBase
+  carb_g_per_100g_snapshot AS carbBase, fat_g_per_100g_snapshot AS fatBase,
+  fiber_g_per_100g_snapshot AS fiberBase
 `;
 
 const goalsColumns = 'kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, water_ml_goal';
@@ -68,12 +70,12 @@ const replaceGoals = `
   water_ml_goal = excluded.water_ml_goal, updated_at_ms = excluded.updated_at_ms
 `;
 
-function nutritionValues({ kcal, proteinG, carbG, fatG }: Nutrition) {
-  return [kcal, proteinG, carbG, fatG];
+function nutritionValues({ kcal, proteinG, carbG, fatG, fiberG }: Nutrition) {
+  return [kcal, proteinG, carbG, fatG, fiberG];
 }
 
-function toFood({ kcal, proteinG, carbG, fatG, isFavorite, ...food }: FoodRow): Food {
-  return { ...food, per100g: { kcal, proteinG, carbG, fatG }, isFavorite: isFavorite === 1 };
+function toFood({ kcal, proteinG, carbG, fatG, fiberG, isFavorite, ...food }: FoodRow): Food {
+  return { ...food, per100g: { kcal, proteinG, carbG, fatG, fiberG }, isFavorite: isFavorite === 1 };
 }
 
 function toMeal({
@@ -81,16 +83,18 @@ function toMeal({
   proteinG,
   carbG,
   fatG,
+  fiberG,
   kcalBase,
   proteinBase,
   carbBase,
   fatBase,
+  fiberBase,
   ...meal
 }: MealRow): MealRecord {
   return {
     ...meal,
-    nutrition: { kcal, proteinG, carbG, fatG },
-    per100g: { kcal: kcalBase, proteinG: proteinBase, carbG: carbBase, fatG: fatBase },
+    nutrition: { kcal, proteinG, carbG, fatG, fiberG },
+    per100g: { kcal: kcalBase, proteinG: proteinBase, carbG: carbBase, fatG: fatBase, fiberG: fiberBase },
   };
 }
 
@@ -148,12 +152,14 @@ export function createNutritionRepository(
             `SELECT ${goalsProjection} FROM daily_energy_contexts WHERE local_date = ?`, [localDate],
           );
 
-        const nutrition: Nutrition = { kcal: 0, proteinG: 0, carbG: 0, fatG: 0 };
+        const nutrition: Nutrition = { kcal: 0, proteinG: 0, carbG: 0, fatG: 0, fiberG: 0 };
         for (const meal of meals) {
           nutrition.kcal += meal.nutrition.kcal;
           nutrition.proteinG += meal.nutrition.proteinG;
           nutrition.carbG += meal.nutrition.carbG;
           nutrition.fatG += meal.nutrition.fatG;
+          const fiberG = meal.nutrition.fiberG;
+          nutrition.fiberG = nutrition.fiberG === null || fiberG === null ? null : nutrition.fiberG + fiberG;
         }
 
         return {
@@ -187,7 +193,7 @@ export function createNutritionRepository(
         if (id !== undefined) {
           const updated = await db.getFirstAsync<FoodRow>(`
             UPDATE foods SET name = ?, kcal_per_100g = ?, protein_g_per_100g = ?,
-              carb_g_per_100g = ?, fat_g_per_100g = ?, updated_at_ms = ?
+              carb_g_per_100g = ?, fat_g_per_100g = ?, fiber_g_per_100g = ?, updated_at_ms = ?
             WHERE id = ? AND source_type = 'custom' AND is_archived = 0
             RETURNING ${foodColumns}
           `, [...description, timestamp, id]);
@@ -197,9 +203,9 @@ export function createNutritionRepository(
 
         const created = await db.getFirstAsync<FoodRow>(`
           INSERT INTO foods (
-            name, kcal_per_100g, protein_g_per_100g, carb_g_per_100g, fat_g_per_100g,
+            name, kcal_per_100g, protein_g_per_100g, carb_g_per_100g, fat_g_per_100g, fiber_g_per_100g,
             source_type, created_at_ms, updated_at_ms
-          ) VALUES (?, ?, ?, ?, ?, 'custom', ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, 'custom', ?, ?)
           RETURNING ${foodColumns}
         `, [...description, timestamp, timestamp]);
         if (!created) throw new Error('无法保存自定义食物。');
@@ -253,8 +259,8 @@ export function createNutritionRepository(
               UPDATE meal_records SET
                 local_date = ?, meal_type = ?, food_id = ?, food_name_snapshot = ?,
                 kcal_per_100g_snapshot = ?, protein_g_per_100g_snapshot = ?,
-                carb_g_per_100g_snapshot = ?, fat_g_per_100g_snapshot = ?, portion_g = ?,
-                kcal = ?, protein_g = ?, carb_g = ?, fat_g = ?, updated_at_ms = ?
+                carb_g_per_100g_snapshot = ?, fat_g_per_100g_snapshot = ?, fiber_g_per_100g_snapshot = ?, portion_g = ?,
+                kcal = ?, protein_g = ?, carb_g = ?, fat_g = ?, fiber_g = ?, updated_at_ms = ?
               WHERE id = ?
             `, [...values, existing.id]);
           } else {
@@ -262,9 +268,9 @@ export function createNutritionRepository(
               INSERT INTO meal_records (
                 local_date, meal_type, food_id, food_name_snapshot,
                 kcal_per_100g_snapshot, protein_g_per_100g_snapshot,
-                carb_g_per_100g_snapshot, fat_g_per_100g_snapshot, portion_g,
-                kcal, protein_g, carb_g, fat_g, updated_at_ms, created_at_ms
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                carb_g_per_100g_snapshot, fat_g_per_100g_snapshot, fiber_g_per_100g_snapshot, portion_g,
+                kcal, protein_g, carb_g, fat_g, fiber_g, updated_at_ms, created_at_ms
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `, [...values, timestamp]);
           }
           if (input.localDate === today) await snapshotToday(db, today, timestamp);

@@ -45,11 +45,11 @@ test('stats use meal snapshots, session estimates, local Mondays and distinct bo
   const training = createWorkoutRepository(run, now);
   const stats = createStatisticsRepository(run, now);
   assert.deepEqual(await stats.getRange(range), { meals: [], workouts: [], weeks: [], bodyParts: [], weights: [] });
-  const base = { kcal: 100, proteinG: 10, carbG: 9, fatG: 3 };
+  const base = { kcal: 100, proteinG: 10, carbG: 9, fatG: 3, fiberG: 2 };
   const food = await nutrition.saveCustomFood({ name: '测试餐', per100g: base });
   await nutrition.saveMeal({ mealType: 'breakfast', localDate: friday, foodId: food.id, portionG: 50 });
   await nutrition.saveMeal({ mealType: 'lunch', localDate: friday, foodId: food.id, portionG: 100 });
-  await nutrition.saveCustomFood({ name: '改版测试餐', per100g: { ...base, kcal: 500 } }, food.id);
+  await nutrition.saveCustomFood({ name: '改版测试餐', per100g: { ...base, kcal: 500, fiberG: null } }, food.id);
   await nutrition.saveMeal({ mealType: 'snack', localDate: today, foodId: food.id, portionG: 25 });
   await nutrition.saveMeal({ mealType: 'lunch', localDate: '2025-07-03', foodId: food.id, portionG: 100 });
 
@@ -62,7 +62,13 @@ test('stats use meal snapshots, session estimates, local Mondays and distinct bo
 
   const data = await stats.getRange(range);
   assert.deepEqual(data.meals.map(({ day, kcal }) => [day, kcal]), [[friday, 150], [today, 125]]);
-  assert.deepEqual(data.meals[0], { day: friday, kcal: 150, proteinG: 15, carbG: 13.5, fatG: 4.5 });
+  assert.deepEqual(data.meals[0], { day: friday, kcal: 150, proteinG: 15, carbG: 13.5, fatG: 4.5, fiberG: 3 });
+  assert.equal(data.meals[1].fiberG, null);
+  const knownFiber = await nutrition.saveCustomFood({ name: '零纤维测试餐', per100g: { ...base, fiberG: 0 } });
+  await nutrition.saveMeal({ mealType: 'lunch', localDate: today, foodId: knownFiber.id, portionG: 100 });
+  await nutrition.saveMeal({ mealType: 'lunch', localDate: saturday, foodId: knownFiber.id, portionG: 100 });
+  assert.equal((await stats.getRange(range)).meals.find(({ day }) => day === today)?.fiberG, null);
+  assert.equal((await stats.getRange(range)).meals.find(({ day }) => day === saturday)?.fiberG, 0);
   assert.equal(data.workouts.some(({ day }) => day === saturday), false);
   assert.deepEqual(data.workouts[0], { day: friday, sessions: 2, grossKcal: null });
   assert.equal(data.workouts[1].grossKcal, (await training.getDailyWorkouts(sunday)).grossKcal);

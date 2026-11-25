@@ -114,12 +114,16 @@ export function estimateWorkout(args: {
   return { met, source, weightKg: args.weightKg, grossKcal: met * base, netKcal: Math.max(met - 1, 0) * base, version: 1 };
 }
 
-function parseClock(value: string): [number, number] | null {
+export function parseClock(value: string): [number, number] | null {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
   return hour <= 23 && minute <= 59 ? [hour, minute] : null;
+}
+
+export function formatClock(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }
 
 export function makeWorkoutTiming(localDate: string, start: string, end: string): WorkoutTiming {

@@ -3,7 +3,7 @@ import { builtinExercises } from './workout-seed.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
 
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 
 // SQLite generates the UUID on insert so every platform uses the same ID format.
 const uuidV4 = `
@@ -177,11 +177,34 @@ async function createWorkoutTables(db: NutritionDatabase) {
   }
 }
 
+async function addDietaryFiber(db: NutritionDatabase) {
+  await db.execAsync(`
+    ALTER TABLE foods ADD COLUMN fiber_g_per_100g REAL CHECK (fiber_g_per_100g BETWEEN 0 AND 100);
+    ALTER TABLE meal_records ADD COLUMN fiber_g_per_100g_snapshot REAL CHECK (fiber_g_per_100g_snapshot BETWEEN 0 AND 100);
+    ALTER TABLE meal_records ADD COLUMN fiber_g REAL CHECK (fiber_g >= 0);
+  `);
+
+  for (const { id, per100g } of builtinFoods) {
+    await db.runAsync(`
+      UPDATE foods SET fiber_g_per_100g = ? WHERE id = ? AND source_type = 'builtin'
+    `, [per100g.fiberG, id]);
+  }
+
+  await db.execAsync(`
+    UPDATE meal_records
+    SET (fiber_g_per_100g_snapshot, fiber_g) = (
+      SELECT fiber_g_per_100g, fiber_g_per_100g * (meal_records.portion_g / 100.0)
+      FROM foods WHERE id = meal_records.food_id AND source_type = 'builtin'
+    )
+    WHERE food_id IN (SELECT id FROM foods WHERE source_type = 'builtin' AND fiber_g_per_100g IS NOT NULL)
+  `);
+}
+
 export async function initializeDatabase(db: NutritionDatabase, target = DATABASE_VERSION): Promise<void> {
   if (!Number.isInteger(target) || target < 1 || target > DATABASE_VERSION) throw new Error('不支持的数据库目标版本。');
   await db.execAsync('PRAGMA foreign_keys = ON');
 
-  const migrations = [createNutritionTables, createWorkoutTables];
+  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber];
   await inTransaction(db, async () => {
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
     const version = row?.user_version;

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
-import { formatAmount, mealLabels, mealTypes } from '../../domain/nutrition';
+import { formatAmount, formatFiber, mealLabels, mealTypes } from '../../domain/nutrition';
 import type { MealType, Nutrition } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 
@@ -119,19 +119,23 @@ export const nutritionFields = [
   { key: 'proteinG', label: '蛋白质', unit: 'g' },
   { key: 'carbG', label: '碳水', unit: 'g' },
   { key: 'fatG', label: '脂肪', unit: 'g' },
+  { key: 'fiberG', label: '膳食纤维', unit: 'g' },
 ] as const;
 
 export function NutritionFacts({ nutrition }: { nutrition: Nutrition | null }) {
   return (
     <View className="flex-row flex-wrap gap-2">
-      {nutritionFields.map(({ key, label, unit }) => (
-        <View className="min-w-[60px] grow gap-1 rounded-control bg-background px-2 py-2" key={key}>
-          <Text className="text-xs text-muted">{label}</Text>
-          <Text className="text-sm font-semibold text-text">
-            {nutrition ? `${formatAmount(nutrition[key])} ${unit}` : '—'}
-          </Text>
-        </View>
-      ))}
+      {nutritionFields.map(({ key, label, unit }) => {
+        const amount = !nutrition ? '—' : key === 'fiberG'
+          ? formatFiber(nutrition.fiberG)
+          : `${formatAmount(nutrition[key])} ${unit}`;
+        return (
+          <View className="min-w-[68px] grow gap-1 rounded-control bg-background px-2 py-2" key={key}>
+            <Text className="text-xs text-muted">{label}</Text>
+            <Text className="text-sm font-semibold text-text">{amount}</Text>
+          </View>
+        );
+      })}
     </View>
   );
 }
