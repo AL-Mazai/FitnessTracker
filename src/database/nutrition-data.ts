@@ -239,6 +239,7 @@ export function createNutritionRepository(
           if (input.id !== undefined && !record) throw new Error('此饮食记录已不存在。');
 
           const existing = record ? toMeal(record) : null;
+          if (input.mealType === 'snack' && existing?.mealType !== 'snack') throw new Error('请选择早餐、午餐或晚餐。');
           let foodId: string | null;
           let foodName: string;
           let per100g: Nutrition;

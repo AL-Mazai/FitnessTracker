@@ -1,9 +1,9 @@
-import { ChevronRight, Coffee, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
+import { ChevronRight, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { compactFoodName, formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
+import { compactFoodName, formatAmount, mealLabels } from '../../domain/nutrition';
 import type { MealRecord, MealType } from '../../domain/nutrition';
-import { activityLabels, calculateEnergyBalance, workoutTimeFields } from '../../domain/workout';
+import { calculateEnergyBalance, workoutSessionLabel, workoutTimeFields } from '../../domain/workout';
 import type { DailyWorkouts } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { HomePanel } from './home-panel';
@@ -12,7 +12,6 @@ const meals = [
   { key: 'breakfast', Icon: Sunrise, tint: '#FBF0D9', ink: '#875C1B' },
   { key: 'lunch', Icon: Sun, tint: '#FBE7D9', ink: '#934B28' },
   { key: 'dinner', Icon: Moon, tint: '#EAE6F9', ink: '#5F4E92' },
-  { key: 'snack', Icon: Coffee, tint: '#E4F1E9', ink: '#34644D' },
 ] as const;
 
 export function MealCard({ records, onMealPress }: {
@@ -51,19 +50,18 @@ export function MealCard({ records, onMealPress }: {
                   const name = compactFoodName(record.foodName);
                   const weight = `${formatAmount(record.portionG)} g`;
                   const energy = `${formatAmount(record.nutrition.kcal)} kcal`;
-                  const fiber = `膳食纤维 ${formatFiber(record.nutrition.fiberG)}`;
                   return (
                     <Pressable
                       key={record.id}
                       accessibilityRole="button"
-                      accessibilityLabel={`查看${label}：${name}，${weight}，${energy}，${fiber}`}
+                      accessibilityLabel={`查看${label}：${name}，${weight}，${energy}`}
                       onPress={() => onMealPress(key, record.id)}
                       android_ripple={{ color: colors.primarySoft }}
                     >
                       <View style={[styles.foodLine, itemIndex !== 0 && styles.separator]}>
                         <View style={styles.mealCopy}>
                           <Text style={styles.foodName}>{name}</Text>
-                          <Text style={styles.muted}>{weight} · {fiber}</Text>
+                          <Text style={styles.muted}>{weight}</Text>
                         </View>
                         <Text style={styles.foodEnergy}>{energy}</Text>
                         <View style={styles.foodArrow}><ChevronRight size={15} color={colors.muted} /></View>
@@ -97,18 +95,23 @@ export function WorkoutCard({ data, onWorkoutPress }: { data: DailyWorkouts; onW
             </View>
           ))}
         </View>
-        {data.sessions.map((session) => (
-          <Pressable key={session.id} accessibilityRole="button"
-            accessibilityLabel={`查看 ${workoutTimeFields(session).start} ${activityLabels[session.activity]}`}
-            onPress={() => onWorkoutPress(session.id)} style={styles.workoutAction}>
-            <Dumbbell color={colors.primary} size={19} strokeWidth={1.7} />
-            <View className="flex-1">
-              <Text className="font-medium text-text">{session.exercises.map(({ name }) => name).join('、')}</Text>
-              <Text style={styles.muted}>{workoutTimeFields(session).start} · {activityLabels[session.activity]}</Text>
-            </View>
-            <Text style={styles.actionLabel}>详情</Text>
-          </Pressable>
-        ))}
+        {data.sessions.map((session) => {
+          const label = workoutSessionLabel(session);
+          const time = session.estimate.version === 1 ? workoutTimeFields(session).start : `${formatAmount(session.durationS / 60)} 分钟`;
+          const movements = session.exercises.map(({ name }) => name).join('、');
+          return (
+            <Pressable key={session.id} accessibilityRole="button"
+              accessibilityLabel={`查看${label}，${time}，${movements}`}
+              onPress={() => onWorkoutPress(session.id)} style={styles.workoutAction}>
+              <Dumbbell color={colors.primary} size={19} strokeWidth={1.7} />
+              <View className="flex-1">
+                <Text className="font-medium text-text">{movements}</Text>
+                <Text style={styles.muted}>{time} · {label}</Text>
+              </View>
+              <Text style={styles.actionLabel}>详情</Text>
+            </Pressable>
+          );
+        })}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="添加训练"

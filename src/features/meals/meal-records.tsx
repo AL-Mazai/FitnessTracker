@@ -5,8 +5,8 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
-import { compactFoodName, formatAmount, formatFiber, mealLabels } from '../../domain/nutrition';
-import type { MealType } from '../../domain/nutrition';
+import { compactFoodName, formatAmount, mealLabels } from '../../domain/nutrition';
+import type { MealRecord, MealType, RegularMealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { useDailyIntake } from '../nutrition/use-daily-intake';
 import { MealAction, MealError, MealLoading, MealPanel, MealTypePicker } from './meal-controls';
@@ -23,7 +23,7 @@ export type MealRecordsProps = {
 type EditorState = { mealType: MealType; recordId?: string };
 
 export function MealRecords({ day, initialMeal, recordId, openAdd, request }: MealRecordsProps) {
-  const defaultMeal = initialMeal ?? 'breakfast';
+  const defaultMeal = !initialMeal || initialMeal === 'snack' ? 'breakfast' : initialMeal;
   const context = JSON.stringify([day, defaultMeal, recordId, openAdd, request]);
   return (
     <MealDay
@@ -35,17 +35,22 @@ export function MealRecords({ day, initialMeal, recordId, openAdd, request }: Me
   );
 }
 
-function MealDay({ day, initialMeal, initialEditor }: { day: string; initialMeal: MealType; initialEditor: EditorState | null }) {
+function MealDay({ day, initialMeal, initialEditor }: { day: string; initialMeal: RegularMealType; initialEditor: EditorState | null }) {
   const [selected, setSelected] = useState(initialMeal);
   const [editor, setEditor] = useState<EditorState | null>(initialEditor);
   const [saving, setSaving] = useState(false);
   const editorScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const { data, loading, error, reload } = useDailyIntake(day);
   const records = data?.meals.filter((record) => record.mealType === selected);
+  const historicalSnacks = data?.meals.filter((record) => record.mealType === 'snack') ?? [];
   const editing = editor?.recordId ? data?.meals.find((record) => record.id === editor.recordId) : undefined;
 
   function closeEditor() {
     if (!saving) setEditor(null);
+  }
+
+  function openRecord(record: MealRecord) {
+    setEditor({ mealType: record.mealType, recordId: record.id });
   }
 
   return (
@@ -66,24 +71,15 @@ function MealDay({ day, initialMeal, initialEditor }: { day: string; initialMeal
           </View>
         )}
         {records?.length === 0 && <Text className="text-sm leading-6 text-muted">这个餐次暂无食物。</Text>}
-        {records?.map((record) => (
-          <Pressable
-            key={record.id}
-            accessibilityRole="button"
-            accessibilityLabel={`查看${record.foodName}，${formatAmount(record.portionG)}克`}
-            onPress={() => setEditor({ mealType: record.mealType, recordId: record.id })}
-            className="min-h-[54px] flex-row items-center gap-2 rounded-control bg-background px-3 py-2"
-          >
-            <View className="flex-1 gap-0.5">
-              <Text className="font-semibold text-text">{compactFoodName(record.foodName)}</Text>
-              <Text className="text-xs text-muted">{formatAmount(record.portionG)} g · 膳食纤维 {formatFiber(record.nutrition.fiberG)}</Text>
-            </View>
-            <Text className="shrink text-sm font-semibold text-text">{formatAmount(record.nutrition.kcal)} kcal</Text>
-            <ChevronRight size={17} color={colors.muted} />
-          </Pressable>
-        ))}
+        {records?.map((record) => <MealRecordRow key={record.id} record={record} onOpen={() => openRecord(record)} />)}
         <MealAction label={`添加${mealLabels[selected]}`} icon={Plus} onPress={() => setEditor({ mealType: selected })} disabled={!data} />
       </MealPanel>
+      {historicalSnacks.length > 0 && (
+        <MealPanel>
+          <Text accessibilityRole="header" className="text-lg font-bold text-text">{mealLabels.snack}</Text>
+          {historicalSnacks.map((record) => <MealRecordRow key={record.id} record={record} onOpen={() => openRecord(record)} />)}
+        </MealPanel>
+      )}
       {editor && (
         <Modal animationType="slide" onRequestClose={closeEditor}>
           <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
@@ -110,7 +106,10 @@ function MealDay({ day, initialMeal, initialEditor }: { day: string; initialMeal
                     day={day}
                     mealType={editing?.mealType ?? editor.mealType}
                     record={editing}
-                    onSaved={(mealType) => { setSelected(mealType); setEditor(null); }}
+                    onSaved={(mealType) => {
+                      if (mealType !== 'snack') setSelected(mealType);
+                      setEditor(null);
+                    }}
                     onDeleted={() => setEditor(null)}
                     onSavingChange={setSaving}
                     onViewChange={() => editorScroll.current?.scrollTo({ y: 0, animated: false })}
@@ -131,5 +130,26 @@ function MealDay({ day, initialMeal, initialEditor }: { day: string; initialMeal
         </Modal>
       )}
     </View>
+  );
+}
+
+function MealRecordRow({ record, onOpen }: { record: MealRecord; onOpen: () => void }) {
+  const name = compactFoodName(record.foodName);
+  const weight = formatAmount(record.portionG);
+  const energy = formatAmount(record.nutrition.kcal);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`查看${name}，${weight}克，${energy}千卡`}
+      onPress={onOpen}
+      className="min-h-[54px] flex-row items-center gap-2 rounded-control bg-background px-3 py-2"
+    >
+      <View className="flex-1 gap-0.5">
+        <Text className="font-semibold text-text">{name}</Text>
+        <Text className="text-xs text-muted">{weight} g</Text>
+      </View>
+      <Text className="shrink text-right text-sm font-semibold text-text">{energy} kcal</Text>
+      <ChevronRight size={17} color={colors.muted} />
+    </Pressable>
   );
 }

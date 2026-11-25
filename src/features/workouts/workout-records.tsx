@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ComponentRef, Ref } from 'react';
 import { ChevronRight, Dumbbell, Plus, X } from 'lucide-react-native';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { workoutRepository } from '../../database/workout-repository';
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
 import { formatAmount } from '../../domain/nutrition';
-import { activityLabels, workoutTimeFields } from '../../domain/workout';
+import { workoutSessionLabel, workoutTimeFields } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { useDailyWorkouts } from './use-daily-workouts';
 import { WorkoutAction, WorkoutError, WorkoutLoading, WorkoutPanel } from './workout-controls';
@@ -30,6 +31,7 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
   const [editor, setEditor] = useState(recordId ?? (openAdd ? 'new' : null));
   const [showHistory, setShowHistory] = useState(false);
   const [saving, setSaving] = useState(false);
+  const editorScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const session = editor === 'new' ? undefined : data?.sessions.find(({ id }) => id === editor);
   const close = () => { if (!saving) setEditor(null); };
 
@@ -45,16 +47,18 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
           : <WorkoutLoading label="正在读取训练记录…" />)}
         {data?.sessions.length === 0 && <Text className="text-sm text-muted">这天还没有训练记录。</Text>}
         {data?.sessions.map((workout) => {
-          const { start, end } = workoutTimeFields(workout);
+          const clock = workout.estimate.version === 1 ? workoutTimeFields(workout) : null;
+          const label = workoutSessionLabel(workout);
+          const duration = `${formatAmount(workout.durationS / 60)} 分钟`;
           return (
             <Pressable key={workout.id} accessibilityRole="button"
-              accessibilityLabel={`查看训练 ${start} ${activityLabels[workout.activity]}`}
+              accessibilityLabel={`查看${label}，${clock?.start ?? duration}，${workout.exercises.map(({ name }) => name).join('、')}`}
               className="min-h-[60px] flex-row items-center gap-2 rounded-control bg-background px-3 py-2"
               onPress={() => setEditor(workout.id)}
             >
               <View className="flex-1 gap-1">
-                <Text className="font-semibold text-text">{activityLabels[workout.activity]} · {start}–{end}</Text>
-                <Text className="text-xs text-muted">{formatAmount(workout.durationS / 60)} 分钟 · {workout.exercises.map(({ name }) => name).join('、')}</Text>
+                <Text className="font-semibold text-text">{label} · {clock ? `${clock.start}–${clock.end}` : duration}</Text>
+                <Text className="text-xs text-muted">{clock && `${duration} · `}{workout.exercises.map(({ name }) => name).join('、')}</Text>
                 <Text className="text-xs text-muted">运动消耗估算 {workout.estimate.grossKcal === null ? '待补体重' : `约 ${Math.round(workout.estimate.grossKcal)} kcal`}</Text>
               </View>
               <ChevronRight size={18} color={colors.muted} />
@@ -70,9 +74,10 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
         onDayChange(date);
       }} />}
       {editor && (
-        <WorkoutModal title={editor === 'new' ? '新训练' : '训练详情'} onClose={close} disabled={saving}>
+        <WorkoutModal title={editor === 'new' ? '新训练' : '训练详情'} onClose={close} disabled={saving} scrollRef={editorScroll}>
           {editor === 'new' || session
-            ? <WorkoutEditor day={day} session={session} onClose={close} onFinish={() => setEditor(null)} onBusy={setSaving} />
+            ? <WorkoutEditor day={day} session={session} onClose={close} onFinish={() => setEditor(null)} onBusy={setSaving}
+                onPickerOpen={() => editorScroll.current?.scrollTo({ y: 0, animated: false })} />
             : data
               ? <WorkoutError message="这一天没有找到这条训练。" />
               : error
@@ -109,8 +114,8 @@ function WorkoutHistory({ onClose, onDayChange }: { onClose: () => void; onDayCh
   );
 }
 
-function WorkoutModal({ title, onClose, disabled, children }: {
-  title: string; onClose: () => void; disabled?: boolean; children: React.ReactNode;
+function WorkoutModal({ title, onClose, disabled, children, scrollRef }: {
+  title: string; onClose: () => void; disabled?: boolean; children: React.ReactNode; scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   return (
     <Modal animationType="slide" onRequestClose={onClose}>
@@ -121,7 +126,7 @@ function WorkoutModal({ title, onClose, disabled, children }: {
             <X size={22} color={colors.text} />
           </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled">
+        <ScrollView keyboardShouldPersistTaps="handled" ref={scrollRef}>
           <View className="mx-auto w-full max-w-[560px] gap-4 px-5 py-5">{children}</View>
         </ScrollView>
       </SafeAreaView>

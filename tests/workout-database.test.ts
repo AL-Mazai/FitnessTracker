@@ -11,7 +11,7 @@ import { createDatabaseRunner } from '../src/database/sqlite-types.ts';
 import { createWorkoutRepository } from '../src/database/workout-data.ts';
 import { refreshBaselineSnapshot } from '../src/database/workout-profile-data.ts';
 import { emptyGoals } from '../src/domain/nutrition.ts';
-import { exerciseCategories, makeWorkoutTiming } from '../src/domain/workout.ts';
+import { exerciseCategories, makeWorkoutDuration, makeWorkoutTiming, repeatWorkoutSets } from '../src/domain/workout.ts';
 import type { WorkoutInput, WorkoutProfile } from '../src/domain/workout.ts';
 import { adapter } from './sqlite-adapter.ts';
 
@@ -139,4 +139,39 @@ test('historical baseline and saved estimates survive later profile changes', as
   assert.deepEqual(await repo.getDailyWorkouts(today), saved);
   assert.equal((await repo.getDailyWorkouts(tomorrow)).sessions.length, 0);
   assert.notEqual((await repo.getDailyWorkouts(tomorrow)).baselineKcal, saved.baselineKcal);
+});
+
+test('duration-only workouts persist individual sets and recalculate a changed activity using the saved weight', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db);
+  const repo = createWorkoutRepository(createDatabaseRunner(async () => db), now);
+  await repo.saveProfile(profile);
+  const sets = repeatWorkoutSets(4, { weightKg: 40, reps: 10 });
+  const input: WorkoutInput = {
+    ...makeWorkoutDuration(today, 60, now()), estimationMode: 'automatic',
+    exercises: [{ exerciseId: 'exercise-bench-press', name: '杠铃卧推', category: 'chest', durationS: null, sets }],
+  };
+  const id = await repo.saveWorkout(input);
+  const [first] = (await repo.getDailyWorkouts(today)).sessions;
+  assert.deepEqual(first.exercises[0].sets, sets);
+  assert.equal(first.estimate.grossKcal, 257.25);
+  assert.equal(first.estimate.version, 2);
+
+  await repo.saveProfile({ ...profile, weightKg: 80 });
+  sets[3].reps = 8;
+  await repo.saveWorkout({ ...input, id });
+  const [edited] = (await repo.getDailyWorkouts(today)).sessions;
+  assert.deepEqual(edited.estimate, first.estimate);
+  assert.deepEqual(edited.exercises[0].sets, sets);
+  await repo.saveWorkout({
+    ...input, id, exercises: [...input.exercises,
+      { exerciseId: 'exercise-run', name: '跑步机跑步', category: 'cardio', durationS: null, sets: [] }],
+  });
+  const updated = await repo.getDailyWorkouts(today);
+  assert.equal(updated.sessions[0].estimate.weightKg, 70);
+  assert.equal(updated.durationS, 3600);
+  assert.equal(updated.grossKcal, 404.25);
+  assert.equal(updated.netKcal, 330.75);
 });

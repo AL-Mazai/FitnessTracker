@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
 import { FeatureScreen } from '../../components/feature-screen';
@@ -11,6 +11,7 @@ import { validateWorkoutProfile } from '../../domain/workout';
 import type { WorkoutProfile } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { notifyWorkoutsChanged } from './use-daily-workouts';
+import { useWorkoutProfile } from './use-workout-profile';
 import { WorkoutAction, WorkoutChoice, WorkoutError, WorkoutField, WorkoutLoading, WorkoutPanel } from './workout-controls';
 
 const sexOptions = [
@@ -19,20 +20,11 @@ const sexOptions = [
 
 function goBack() {
   if (router.canGoBack()) router.back();
-  else router.replace({ pathname: '/record', params: { entry: 'workout' } });
+  else router.replace('/');
 }
 
 export default function ProfileScreen() {
-  const [result, setResult] = useState<{ data: WorkoutProfile | null; error: boolean } | null>(null);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let active = true;
-    void workoutRepository.getProfile().then(
-      (data) => { if (active) setResult({ data, error: false }); },
-      () => { if (active) setResult({ data: null, error: true }); },
-    );
-    return () => { active = false; };
-  }, [retry]);
+  const { data, error, reload } = useWorkoutProfile();
   return (
     <FeatureScreen title="身体资料与体重" description="体重用于估算训练消耗。填写完整资料后可估算全天消耗。"
       leading={
@@ -41,10 +33,10 @@ export default function ProfileScreen() {
         </Pressable>
       }
     >
-      {result?.data ? <ProfileForm profile={result.data} /> : result?.error ? (
+      {data ? <ProfileForm profile={data} /> : error ? (
         <WorkoutPanel>
-          <WorkoutError message="身体资料暂时无法读取。" />
-          <WorkoutAction label="重试" onPress={() => { setResult(null); setRetry((value) => value + 1); }} />
+          <WorkoutError message={error} />
+          <WorkoutAction label="重试" onPress={reload} />
         </WorkoutPanel>
       ) : <WorkoutLoading label="正在读取资料…" />}
     </FeatureScreen>
@@ -94,6 +86,7 @@ function ProfileForm({ profile }: { profile: WorkoutProfile }) {
       </Text>
       <WorkoutField label="记录今天体重（kg，可选）" value={weight} onChange={setWeight} maxLength={12} keyboardType="decimal-pad" disabled={pending} />
       <WorkoutField label="出生日期（YYYY-MM-DD，可选）" value={birthDate} onChange={setBirthDate} maxLength={10} placeholder="1990-01-01" disabled={pending} />
+      <Text className="text-xs text-muted">首页年龄按出生日期自动更新。</Text>
       <WorkoutField label="身高（cm，可选）" value={height} onChange={setHeight} maxLength={12} keyboardType="decimal-pad" disabled={pending} />
       <Text className="text-sm font-medium text-text">基础代谢公式使用的性别参数</Text>
       <WorkoutChoice label="性别参数" values={sexOptions} selected={sex} onSelect={setSex} disabled={pending} />

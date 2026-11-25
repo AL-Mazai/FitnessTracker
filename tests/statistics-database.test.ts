@@ -50,7 +50,8 @@ test('stats use meal snapshots, session estimates, local Mondays and distinct bo
   await nutrition.saveMeal({ mealType: 'breakfast', localDate: friday, foodId: food.id, portionG: 50 });
   await nutrition.saveMeal({ mealType: 'lunch', localDate: friday, foodId: food.id, portionG: 100 });
   await nutrition.saveCustomFood({ name: '改版测试餐', per100g: { ...base, kcal: 500, fiberG: null } }, food.id);
-  await nutrition.saveMeal({ mealType: 'snack', localDate: today, foodId: food.id, portionG: 25 });
+  await nutrition.saveMeal({ mealType: 'dinner', localDate: today, foodId: food.id, portionG: 25 });
+  await db.runAsync("UPDATE meal_records SET meal_type = 'snack' WHERE local_date = ? AND meal_type = 'dinner'", [today]);
   await nutrition.saveMeal({ mealType: 'lunch', localDate: '2025-07-03', foodId: food.id, portionG: 100 });
 
   const missingId = await training.saveWorkout(workout(friday));

@@ -1,5 +1,5 @@
 import { parseLocalDateKey, toLocalDateKey } from '../domain/local-date.ts';
-import { calculateBaseline, estimateWorkout, exerciseCategoryLabels, validateWorkout } from '../domain/workout.ts';
+import { calculateBaseline, estimateWorkoutForSave, exerciseCategoryLabels, validateWorkout, workoutParameters } from '../domain/workout.ts';
 import type { DailyWorkouts, Exercise, ExerciseCategory, WorkoutEstimate, WorkoutExercise, WorkoutInput, WorkoutProfile, WorkoutSession, WorkoutSet } from '../domain/workout.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { DatabaseRunner, NutritionDatabase } from './sqlite-types.ts';
@@ -21,9 +21,9 @@ function validateDay(day: string, today: string) {
   if (!parseLocalDateKey(day) || day > today) throw new Error('请选择今天或更早的日期。');
 }
 
-function toSession(row: SessionRow, movements: Map<string, WorkoutExercise[]>): WorkoutSession {
+function toSession(row: SessionRow, exercises: WorkoutExercise[] = []): WorkoutSession {
   const { met, source, weightKg, grossKcal, netKcal, version, ...session } = row;
-  return { ...session, estimate: { met, source, weightKg, grossKcal, netKcal, version }, exercises: movements.get(session.id) ?? [] };
+  return { ...session, estimate: { met, source, weightKg, grossKcal, netKcal, version }, exercises };
 }
 
 async function readMovements(db: NutritionDatabase, day: string) {
@@ -65,9 +65,10 @@ function sumEstimates(sessions: WorkoutSession[], kind: 'grossKcal' | 'netKcal')
 }
 
 async function writeSession(db: NutritionDatabase, input: WorkoutInput, estimate: WorkoutEstimate, stamp: number) {
+  const { activity, intensity, speedKmh } = workoutParameters(input);
   const values = [
     input.localDate, input.timeZone, input.startAtMs, input.endAtMs, input.durationS,
-    input.activity, input.intensity, input.speedKmh, estimate.met, estimate.source, estimate.weightKg,
+    activity, intensity, speedKmh, estimate.met, estimate.source, estimate.weightKg,
     estimate.grossKcal, estimate.netKcal, estimate.version, stamp,
   ];
   if (input.id) {
@@ -105,16 +106,6 @@ async function writeMovements(db: NutritionDatabase, sessionId: string, movement
       );
     }
   }
-}
-
-function estimateForSave(input: WorkoutInput, previous: SessionRow | null, currentWeight: number | null): WorkoutEstimate {
-  const weightKg = previous?.weightKg ?? currentWeight;
-  if (previous && previous.weightKg === weightKg && previous.durationS === input.durationS &&
-      previous.activity === input.activity && previous.intensity === input.intensity && previous.speedKmh === input.speedKmh) {
-    const { met, source, grossKcal, netKcal, version } = previous;
-    return { met, source, weightKg, grossKcal, netKcal, version };
-  }
-  return estimateWorkout({ ...input, weightKg });
 }
 
 export function createWorkoutRepository(run: DatabaseRunner, now: () => Date = () => new Date()) {
@@ -156,7 +147,7 @@ export function createWorkoutRepository(run: DatabaseRunner, now: () => Date = (
           `SELECT ${sessionColumns} FROM workout_sessions WHERE local_date=? ORDER BY start_at_ms, id`, [day],
         );
         const movements = rows.length ? await readMovements(db, day) : new Map<string, WorkoutExercise[]>();
-        const sessions = rows.map((row) => toSession(row, movements));
+        const sessions = rows.map((row) => toSession(row, movements.get(row.id)));
         const baseline = day === today
           ? calculateBaseline(await readWorkoutProfile(db, today), day)
           : (await db.getFirstAsync<{ baseline: number | null }>(
@@ -183,8 +174,9 @@ export function createWorkoutRepository(run: DatabaseRunner, now: () => Date = (
             ? await db.getFirstAsync<SessionRow>(`SELECT ${sessionColumns} FROM workout_sessions WHERE id=?`, [input.id])
             : null;
           if (input.id && !previous) throw new Error('此训练记录已不存在。');
-          const estimatedWeight = previous?.weightKg ?? (await readWorkoutProfile(db, today)).weightKg;
-          const id = await writeSession(db, input, estimateForSave(input, previous, estimatedWeight), stamp);
+          const currentWeight = previous?.weightKg == null ? (await readWorkoutProfile(db, today)).weightKg : null;
+          const estimate = estimateWorkoutForSave(input, currentWeight, previous ? toSession(previous) : undefined);
+          const id = await writeSession(db, input, estimate, stamp);
           await writeMovements(db, id, input.exercises);
           if (input.localDate === today) await refreshBaselineSnapshot(db, today, stamp);
           return id;

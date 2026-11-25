@@ -12,6 +12,7 @@ import { WorkoutAction, WorkoutError, WorkoutLoading, WorkoutPanel } from '../wo
 import { HomeDateControl, useHomeDay } from './home-date-control';
 import { HomeSection } from './home-panel';
 import { NutritionCard } from './nutrition-card';
+import { ProfileCard } from './profile-card';
 import { EnergyBalanceCard, MealCard, WorkoutCard } from './record-cards';
 
 export default function HomeScreen() {
@@ -59,6 +60,8 @@ export default function HomeScreen() {
           </View>
           <HomeDateControl {...selectedDate} />
         </View>
+
+        <ProfileCard today={today} onEdit={() => router.push('/profile')} />
 
         <HomeSection title="营养摄入">
           {intake.data ? (

@@ -145,6 +145,7 @@ export function MealEditor({ day, mealType, record, onSaved, onDeleted, onSaving
   return (
     <View className="gap-3">
       <MealPanel>
+        {selectedMeal === 'snack' && <Text className="text-sm text-muted">历史加餐 · 可沿用原餐次或改到三餐</Text>}
         <MealTypePicker value={selectedMeal} onSelect={setSelectedMeal} disabled={pending} />
         <Text accessibilityRole="header" className="text-xl font-bold text-text">{name}</Text>
         <MealAction label="更换食物" icon={Search} tone="secondary" onPress={() => showMode('foods')} disabled={pending} />

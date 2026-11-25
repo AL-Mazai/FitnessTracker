@@ -1,56 +1,31 @@
+import { Plus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Keyboard, Text } from 'react-native';
 
 import { workoutRepository } from '../../database/workout-repository';
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
 import { formatAmount, formatDecimalInput, parseDecimalInput } from '../../domain/nutrition';
-import { activityLabels, exerciseCategoryLabels, formatClock, intensityLabels, makeWorkoutTiming, validateWorkout, workoutActivities, workoutIntensities, workoutTimeFields } from '../../domain/workout';
-import type { Exercise, WorkoutActivity, WorkoutExercise, WorkoutInput, WorkoutIntensity, WorkoutSession } from '../../domain/workout';
+import { estimateWorkoutForSave, exerciseCategoryLabels, makeWorkoutDuration, validateWorkout, workoutSessionLabel, workoutTimeFields } from '../../domain/workout';
+import type { Exercise, WorkoutInput, WorkoutSession } from '../../domain/workout';
 import { ExercisePicker } from './exercise-picker';
 import { notifyWorkoutsChanged } from './use-daily-workouts';
+import { useWorkoutProfile } from './use-workout-profile';
 import { WorkoutAction, WorkoutChoice, WorkoutError, WorkoutField, WorkoutPanel } from './workout-controls';
-import { WorkoutTimeField } from './workout-time-field';
+import { makeMovementDraft, toWorkoutMovement, WorkoutMovementForm } from './workout-movement-form';
 
-type SetDraft = { key: number; weight: string; reps: string };
-type MovementDraft = Omit<WorkoutExercise, 'sets' | 'durationS'> & { key: number; duration: string; sets: SetDraft[] };
-const activities = workoutActivities.map((value) => ({ value, label: activityLabels[value] }));
-const intensities = workoutIntensities.map((value) => ({ value, label: intensityLabels[value] }));
+const durations = [15, 30, 45, 60, 90].map((minutes) => ({ value: String(minutes), label: String(minutes) }));
 
-function optionalNumber(input: string, error: string): number | null {
-  if (!input.trim()) return null;
-  const number = parseDecimalInput(input);
-  if (number === null) throw new Error(error);
-  return number;
-}
-
-function toMovement({ duration, sets, exerciseId, category, name }: MovementDraft): WorkoutExercise {
-  const minutes = optionalNumber(duration, `请输入有效的${name}时长。`);
-  return {
-    exerciseId, category, name,
-    durationS: minutes === null ? null : Math.round(minutes * 60),
-    sets: sets.map(({ weight, reps }) => {
-      const weightKg = parseDecimalInput(weight);
-      const count = parseDecimalInput(reps);
-      if (weightKg === null || count === null) throw new Error(`请填写${name}每组的重量和次数，自重可填 0 kg。`);
-      return { weightKg, reps: count };
-    }),
-  };
-}
-
-export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
-  day: string; session?: WorkoutSession; onClose: () => void; onFinish: () => void; onBusy: (busy: boolean) => void;
+export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPickerOpen }: {
+  day: string;
+  session?: WorkoutSession;
+  onClose: () => void;
+  onFinish: () => void;
+  onBusy: (busy: boolean) => void;
+  onPickerOpen: () => void;
 }) {
-  const originalClock = session ? workoutTimeFields(session) : null;
-  const [start, setStart] = useState(() => originalClock?.start ?? '');
-  const [end, setEnd] = useState(() => originalClock?.end ?? '');
-  const [activity, setActivity] = useState<WorkoutActivity>(session?.activity ?? 'strength');
-  const [intensity, setIntensity] = useState<WorkoutIntensity>(session?.intensity ?? 'moderate');
-  const [speed, setSpeed] = useState(session?.speedKmh == null ? '' : formatDecimalInput(session.speedKmh));
-  const [movements, setMovements] = useState<MovementDraft[]>(() => (session?.exercises ?? []).map((exercise, index) => ({
-    ...exercise, key: index, duration: exercise.durationS === null ? '' : formatDecimalInput(exercise.durationS / 60),
-    sets: exercise.sets.map((set, key) => ({ key, weight: formatDecimalInput(set.weightKg), reps: String(set.reps) })),
-  })));
+  const profile = useWorkoutProfile();
+  const [minutes, setMinutes] = useState(session ? formatDecimalInput(session.durationS / 60) : '');
+  const [movements, setMovements] = useState(() => (session?.exercises ?? []).map(makeMovementDraft));
   const nextKey = useRef(-1);
   const [mode, setMode] = useState<'detail' | 'edit' | 'picker'>(session ? 'detail' : 'edit');
   const [confirm, setConfirm] = useState(false);
@@ -58,12 +33,29 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
   const [error, setError] = useState<string | null>(null);
   const lock = useRef(false);
 
-  let timing: ReturnType<typeof makeWorkoutTiming> | null = null;
-  let timingError = '请选择训练开始和结束时间。';
-  try {
-    timing = session && start === originalClock?.start && end === originalClock?.end ? session : makeWorkoutTiming(day, start, end);
-  } catch (cause) {
-    if (start && end && cause instanceof Error) timingError = cause.message;
+  const duration = parseDecimalInput(minutes);
+  const originalDuration = session !== undefined && minutes === formatDecimalInput(session.durationS / 60);
+  const canAdd = originalDuration || (duration !== null && Number.isInteger(duration) && duration >= 1 && duration <= 1440);
+
+  function makeInput(): WorkoutInput {
+    const timing = originalDuration ? session : makeWorkoutDuration(day, duration ?? NaN, new Date(), session);
+    const { localDate, timeZone, startAtMs, endAtMs, durationS } = timing;
+    const exercises = movements.map(toWorkoutMovement);
+    const base = { id: session?.id, localDate, timeZone, startAtMs, endAtMs, durationS, exercises };
+    const input: WorkoutInput = !session || session.estimate.version === 2
+      ? { ...base, estimationMode: 'automatic' }
+      : { ...base, activity: session.activity, intensity: session.intensity, speedKmh: session.speedKmh };
+    validateWorkout(input);
+    return input;
+  }
+
+  let preview: ReturnType<typeof estimateWorkoutForSave> | null = null;
+  if (mode === 'edit' && canAdd && movements.length) {
+    try {
+      preview = estimateWorkoutForSave(makeInput(), profile.data?.weightKg ?? null, session);
+    } catch {
+      // Incomplete inputs show validation on save.
+    }
   }
 
   async function commit(write: () => Promise<unknown>) {
@@ -87,36 +79,25 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
 
   function save() {
     try {
-      if (!timing) throw new Error(timingError);
-      const { localDate, timeZone, startAtMs, endAtMs, durationS } = timing;
-      const input: WorkoutInput = {
-        id: session?.id, localDate, timeZone, startAtMs, endAtMs, durationS, activity, intensity,
-        speedKmh: activity === 'strength' ? null : optionalNumber(speed, '请输入有效的运动速度。'),
-        exercises: movements.map(toMovement),
-      };
-      validateWorkout(input);
+      const input = makeInput();
+      Keyboard.dismiss();
       void commit(() => workoutRepository.saveWorkout(input));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '请检查训练数据。');
     }
   }
 
-  function updateMovement(key: number, update: (draft: MovementDraft) => MovementDraft) {
-    setMovements((current) => current.map((item) => item.key === key ? update(item) : item));
-  }
-
   function addExercise(exercise: Exercise) {
     const key = nextKey.current--;
-    setMovements((items) => [...items, {
-      key, exerciseId: exercise.id, name: exercise.name, category: exercise.category, duration: '',
-      sets: exercise.category === 'cardio' ? [] : [{ key, weight: '', reps: '' }],
-    }]);
-    if (movements.length === 0 && exercise.category === 'cardio' && activity === 'strength') {
-      if (/骑行/.test(exercise.name)) setActivity('cycle');
-      else if (/跑/.test(exercise.name)) setActivity('run');
-      else if (/步行|快走/.test(exercise.name)) setActivity('walk');
-    }
+    const draft = makeMovementDraft({ exerciseId: exercise.id, name: exercise.name, category: exercise.category, durationS: null, sets: [] }, key);
+    setMovements((items) => [...items, draft]);
     setMode('edit');
+    setError(null);
+  }
+
+  function changeMinutes(value: string) {
+    setMinutes(value);
+    setError(null);
   }
 
   if (mode === 'picker') return <ExercisePicker onSelect={addExercise} onBack={() => setMode('edit')} onBusy={onBusy} />;
@@ -140,55 +121,40 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
   return (
     <>
       <WorkoutPanel>
-        <Text accessibilityRole="header" className="text-lg font-bold text-text">训练时间</Text>
-        <View className="flex-row gap-2">
-          <WorkoutTimeField label="开始时间" value={start} onChange={setStart} disabled={pending} />
-          <WorkoutTimeField label="结束时间" value={end} onChange={setEnd} disabled={pending} />
-        </View>
-        <Text className="text-xs leading-5 text-muted">
-          {timing ? `时长 ${formatAmount(timing.durationS / 60)} 分钟` : start && end ? timingError : '结束早于开始时按次日计算。'}
-        </Text>
-        <WorkoutAction label="结束时间填现在" tone="secondary" disabled={pending} onPress={() => {
-          const now = new Date();
-          setEnd(formatClock(now.getHours(), now.getMinutes()));
-        }} />
-      </WorkoutPanel>
-      <WorkoutPanel>
-        <Text accessibilityRole="header" className="text-lg font-bold text-text">运动消耗估算</Text>
-        <WorkoutChoice label="主要运动类型" values={activities} selected={activity} onSelect={setActivity} disabled={pending} />
-        {activity !== 'strength' && <WorkoutField label="平均速度（km/h，可选）" value={speed} onChange={setSpeed} maxLength={12} keyboardType="decimal-pad" disabled={pending} />}
-        {!(activity !== 'strength' && speed.trim()) && <WorkoutChoice label="运动强度" values={intensities} selected={intensity} onSelect={setIntensity} disabled={pending} />}
-        <Text className="text-xs leading-5 text-muted">
-          {activity === 'strength' ? '按整次训练的强度估算。重量和次数用于记录组次。' : '有速度时按参考速度档估算，否则用强度档。'}
-        </Text>
+        <Text accessibilityRole="header" className="text-lg font-bold text-text">训练总时长</Text>
+        <WorkoutChoice label="总时长快捷选项（分钟）" values={durations} selected={minutes} onSelect={changeMinutes} disabled={pending} />
+        <WorkoutField label="总时长（分钟）" value={minutes} onChange={changeMinutes} maxLength={4}
+          keyboardType="number-pad" placeholder="选择上方时长或输入分钟数" disabled={pending} />
+        {minutes !== '' && !canAdd && <WorkoutError message="请输入 1 至 1440 分钟的整数。" />}
       </WorkoutPanel>
       {movements.map((item) => (
-        <WorkoutPanel key={item.key}>
-          <View className="flex-row items-center gap-2">
-            <Text className="flex-1 text-base font-bold text-text">{item.name} · {exerciseCategoryLabels[item.category]}</Text>
-            <WorkoutAction label="移除动作" tone="danger" disabled={pending} onPress={() => setMovements((all) => all.filter(({ key }) => key !== item.key))} />
-          </View>
-          <WorkoutField label="动作时长（分钟，可选）" accessibilityLabel={`${item.name}动作时长`} value={item.duration} onChange={(duration) => updateMovement(item.key, (current) => ({ ...current, duration }))} maxLength={12} keyboardType="decimal-pad" disabled={pending} />
-          {item.sets.map((set, index) => (
-            <View key={set.key} className="flex-row items-end gap-2">
-              <Text className="pb-3 text-xs text-muted">{index + 1} 组</Text>
-              <View className="flex-1"><WorkoutField label="重量 kg" accessibilityLabel={`第 ${index + 1} 组重量`} value={set.weight} onChange={(weight) => updateMovement(item.key, (current) => ({ ...current, sets: current.sets.map((entry) => entry.key === set.key ? { ...entry, weight } : entry) }))} maxLength={12} keyboardType="decimal-pad" disabled={pending} /></View>
-              <View className="flex-1"><WorkoutField label="次数" accessibilityLabel={`第 ${index + 1} 组次数`} value={set.reps} onChange={(reps) => updateMovement(item.key, (current) => ({ ...current, sets: current.sets.map((entry) => entry.key === set.key ? { ...entry, reps } : entry) }))} maxLength={4} keyboardType="number-pad" disabled={pending} /></View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`删除第 ${index + 1} 组`} className="h-12 w-11 items-center justify-center" disabled={pending}
-                onPress={() => updateMovement(item.key, (current) => ({ ...current, sets: current.sets.filter(({ key }) => key !== set.key) }))}>
-                <Trash2 size={17} color="#92372A" />
-              </Pressable>
-            </View>
-          ))}
-          <WorkoutAction label="增加一组" tone="secondary" disabled={pending} onPress={() => {
-            const key = nextKey.current--;
-            updateMovement(item.key, (current) => ({ ...current, sets: [...current.sets, { key, weight: '', reps: '' }] }));
-          }} />
-        </WorkoutPanel>
+        <WorkoutMovementForm key={item.key} draft={item} disabled={pending} onChange={(draft) => {
+          setMovements((all) => all.map((current) => current.key === draft.key ? draft : current));
+          setError(null);
+        }} onRemove={() => {
+          setMovements((all) => all.filter(({ key }) => key !== item.key));
+          setError(null);
+        }} />
       ))}
-      <WorkoutAction label="添加动作" icon={Plus} tone="secondary" disabled={pending} onPress={() => setMode('picker')} />
+      <WorkoutAction label="添加动作" icon={Plus} tone="secondary" disabled={pending || !canAdd} onPress={() => {
+        Keyboard.dismiss();
+        onPickerOpen();
+        setMode('picker');
+      }} />
+      {preview && (
+        <WorkoutPanel>
+          <Text className="font-semibold text-text">运动消耗估算</Text>
+          <Text className="text-lg font-bold text-primary">
+            {preview.grossKcal === null ? '待补体重' : `约 ${Math.round(preview.grossKcal)} kcal`}
+          </Text>
+          <Text className="text-xs leading-5 text-muted">
+            {preview.weightKg === null ? '可在首页身体资料填写体重，再编辑并保存这条训练。' :
+              `${formatAmount(preview.met)} MET · 估算体重 ${formatAmount(preview.weightKg)} kg`}
+          </Text>
+        </WorkoutPanel>
+      )}
       <WorkoutError message={error} />
-      <WorkoutAction label="保存训练" onPress={save} disabled={pending} />
+      <WorkoutAction label={pending ? '正在保存…' : '保存训练'} onPress={save} disabled={pending || !canAdd || !movements.length} />
       <WorkoutAction label="取消" tone="secondary" onPress={onClose} disabled={pending} />
     </>
   );
@@ -196,14 +162,14 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy }: {
 
 function WorkoutDetails({ session }: { session: WorkoutSession }) {
   const day = parseLocalDateKey(session.localDate);
-  const { start, end } = workoutTimeFields(session);
   const { estimate } = session;
+  const clock = estimate.version === 1 ? workoutTimeFields(session) : null;
   return (
     <>
       <WorkoutPanel>
-        <Text className="font-bold text-text">{day ? formatLocalDateLabel(day) : session.localDate} · {activityLabels[session.activity]}</Text>
-        <Text className="text-sm text-muted">{start}–{end} · {formatAmount(session.durationS / 60)} 分钟</Text>
-        <Text className="text-sm text-muted">{session.speedKmh === null ? intensityLabels[session.intensity] : `${formatAmount(session.speedKmh)} km/h`} · {estimate.met} MET</Text>
+        <Text className="font-bold text-text">{day ? formatLocalDateLabel(day) : session.localDate} · {workoutSessionLabel(session)}</Text>
+        <Text className="text-sm text-muted">{clock && `${clock.start}–${clock.end} · `}{formatAmount(session.durationS / 60)} 分钟</Text>
+        <Text className="text-sm text-muted">{session.speedKmh !== null && `${formatAmount(session.speedKmh)} km/h · `}{formatAmount(estimate.met)} MET</Text>
         <Text className="font-semibold text-primary">运动消耗估算 {estimate.grossKcal === null ? '待补体重' : `约 ${Math.round(estimate.grossKcal)} kcal`}</Text>
         <Text className="text-xs text-muted">
           {estimate.source}{estimate.weightKg === null ? '。录入体重后可编辑并重新保存此训练。' : ` · 体重 ${formatAmount(estimate.weightKg)} kg`}

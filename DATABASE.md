@@ -91,16 +91,16 @@ erDiagram
 | `is_archived` | INTEGER | 归档标志，默认 0 |
 | `created_at_ms`、`updated_at_ms` | INTEGER | 创建和最近修改时间 |
 
-MET 参考值由版本化的本地目录按活动类型、强度及适用速度提供。保存训练时写入选中参考值及其来源，避免参考目录变更影响既有估算。[2024 Adult Compendium of Physical Activities](https://pacompendium.com/)
+训练保存时写入 MET 参考值、来源和估算规则版本。[2024 Adult Compendium of Physical Activities](https://pacompendium.com/)
 
 ### `workout_sessions` 整次训练
 
 | 字段 | SQLite 类型 | 用途与约束 |
 | --- | --- | --- |
 | `id` | TEXT | 主键 |
-| `local_date` | TEXT | 开始所在的本地日期 |
+| `local_date` | TEXT | 当次训练归档的本地日期 |
 | `time_zone` | TEXT | 记录所用时区标识 |
-| `start_at_ms`、`end_at_ms` | INTEGER | 开始与结束时间，结束晚于开始 |
+| `start_at_ms`、`end_at_ms` | INTEGER | 旧记录保存录入的起止时间。新版保存用于排序和兼容的起止值，界面展示录入的总时长 |
 | `duration_s` | INTEGER | 整次训练时长，大于 0 |
 | `activity` | TEXT | `strength`、`walk`、`run` 或 `cycle` |
 | `intensity` | TEXT | `low`、`moderate`、`high` |
@@ -112,7 +112,9 @@ MET 参考值由版本化的本地目录按活动类型、强度及适用速度�
 | `estimation_version` | INTEGER | 计算规则版本 |
 | `created_at_ms`、`updated_at_ms` | INTEGER | 创建和最近修改时间 |
 
-第一版每次训练选择一个最贴合整次活动的参考项。力量训练按强度选择参考条目，有氧填写平均速度时按速度档估算，留空时使用强度档。混合训练按主要类型选择整体估值。一次训练的有效时长只参与一次估算。动作时长用于记录训练细节。新建训练时使用保存时的当前体重，后续称重不回算历史。编辑训练时长、类型或强度时重新估算受影响的项目，优先使用原记录的体重快照。原本缺少体重时，可由用户补齐资料后编辑并重新保存指定训练。
+规则版本 2 采用力量训练 3.5 MET、快走 3.8 MET、跑步 7.5 MET、骑行 7 MET。自定义有氧按步行参考值 3.8 MET 处理。混合训练按不同类型等分总时长，重复同类动作对占时比例不产生影响。力量组次独立保存。旧规则版本 1 继续使用原活动类型、速度或强度，历史估算快照随记录保留。
+
+新建训练使用保存时的当前体重。编辑时长或影响 MET 的动作时重新估算，优先使用原记录的体重快照。原本缺少体重时，可补齐资料后编辑并重新保存指定训练。身体资料、训练和历史加餐沿用 SQLite v3 的现有字段。
 
 ### `workout_exercises` 训练中的动作
 

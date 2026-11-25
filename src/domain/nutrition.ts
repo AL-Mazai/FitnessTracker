@@ -2,11 +2,12 @@ export const mealLabels = {
   breakfast: '早餐',
   lunch: '午餐',
   dinner: '晚餐',
-  snack: '加餐',
+  snack: '历史加餐',
 } as const;
 
 export type MealType = keyof typeof mealLabels;
-export const mealTypes = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
+export const mealTypes = ['breakfast', 'lunch', 'dinner'] as const;
+export type RegularMealType = (typeof mealTypes)[number];
 
 export function isMealType(value: unknown): value is MealType {
   return typeof value === 'string' && Object.hasOwn(mealLabels, value);

@@ -18,7 +18,7 @@ const yesterday = '2025-03-09';
 const testTime = new Date(2025, 2, 10, 12);
 const per100g = { kcal: 128.4, proteinG: 7.25, carbG: 14.2, fatG: 4.21, fiberG: 2.65 };
 
-test('migration seeds a new file, and reopen retains custom foods, favorites, and all four meals', async () => {
+test('migration seeds a new file, and reopen retains custom foods, favorites, and all three meals', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fitness-tracker-sqlite-'));
   let database: DatabaseSync | null = null;
   try {
@@ -43,6 +43,7 @@ test('migration seeds a new file, and reopen retains custom foods, favorites, an
       foodId: custom.id,
       portionG: 27.125,
     })));
+    await assert.rejects(repo.saveMeal({ localDate: today, mealType: 'snack', foodId: custom.id, portionG: 20 }), /早餐、午餐或晚餐/);
 
     database.close();
     database = null;
@@ -65,7 +66,7 @@ test('migration seeds a new file, and reopen retains custom foods, favorites, an
       assert.deepEqual(meal.per100g, per100g);
       assert.deepEqual(meal.nutrition, calculateNutrition(per100g, 27.125));
     }
-    assert.equal(daily.nutrition.kcal, daily.meals[0].nutrition.kcal * 4);
+    assert.equal(daily.nutrition.kcal, daily.meals[0].nutrition.kcal * 3);
     assert.deepEqual((await restored.getDailyIntake(yesterday)).meals, []);
   } finally {
     database?.close();
@@ -91,6 +92,10 @@ test('historical meal snapshots survive food edits and removal, and change only 
   await repo.saveCustomFood({ name: '新版食物', per100g: changed }, food.id);
   assert.deepEqual((await repo.getDailyIntake(yesterday)).meals, [original]);
 
+  await assert.rejects(repo.saveMeal({
+    id: original.id, localDate: yesterday, mealType: 'snack', portionG: 30.25, foodId: food.id,
+  }), /早餐、午餐或晚餐/);
+  await db.runAsync("UPDATE meal_records SET meal_type = 'snack' WHERE id = ?", [original.id]);
   await repo.saveMeal({
     id: original.id, localDate: yesterday, mealType: 'snack', portionG: 30.25, foodId: food.id,
   });

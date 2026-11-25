@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
 import { formatAmount, formatFiber, mealLabels, mealTypes } from '../../domain/nutrition';
-import type { MealType, Nutrition } from '../../domain/nutrition';
+import type { MealType, Nutrition, RegularMealType } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 
 type MealActionProps = {
@@ -44,7 +44,7 @@ export function MealPanel({ children }: { children: ReactNode }) {
 
 export function MealTypePicker({ value, onSelect, disabled }: {
   value: MealType;
-  onSelect: (meal: MealType) => void;
+  onSelect: (meal: RegularMealType) => void;
   disabled?: boolean;
 }) {
   return (
