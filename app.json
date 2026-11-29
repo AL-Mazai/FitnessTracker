@@ -3,7 +3,7 @@
     "name": "猛男一号",
     "slug": "fitness-tracker",
     "scheme": "fitnesstracker",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "icon": "./assets/icon.png",
     "platforms": ["android", "web"],
     "orientation": "portrait",
@@ -11,7 +11,7 @@
     "backgroundColor": "#F3F6F3",
     "android": {
       "package": "com.fitnesstracker.app",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#211F27"

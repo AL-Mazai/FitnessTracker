@@ -1,4 +1,5 @@
 import { parseLocalDateKey, shiftLocalDay, toLocalDateKey } from './local-date.ts';
+import type { BodyMeasurements } from './body.ts';
 
 export const exerciseCategoryLabels = {
   chest: '胸部',
@@ -59,12 +60,12 @@ export type WorkoutSession = WorkoutTiming & {
 type WorkoutParameters = Pick<WorkoutSession, 'activity' | 'intensity' | 'speedKmh'>;
 export type WorkoutInput = WorkoutTiming & { id?: string; exercises: WorkoutExercise[] } &
   ({ estimationMode: 'automatic' } | (WorkoutParameters & { estimationMode?: undefined }));
-export type WorkoutProfile = {
+type ProfileBasics = {
   birthDate: string | null;
   heightCm: number | null;
   bmrSex: 'female' | 'male' | null;
-  weightKg: number | null;
 };
+export type WorkoutProfile = ProfileBasics & BodyMeasurements;
 export type DailyWorkouts = {
   sessions: WorkoutSession[];
   durationS: number;
@@ -279,7 +280,7 @@ export function ageOnDate(birthDate: string | null, localDate: string): number |
   return age;
 }
 
-export function calculateBaseline(profile: WorkoutProfile, localDate: string): number | null {
+export function calculateBaseline(profile: ProfileBasics & Pick<BodyMeasurements, 'weightKg'>, localDate: string): number | null {
   if (!profile.heightCm || !profile.weightKg || !profile.bmrSex || profile.heightCm <= 0 || profile.weightKg <= 0) return null;
   const age = ageOnDate(profile.birthDate, localDate);
   if (age === null || age < 18 || age > 120) return null;
@@ -288,14 +289,9 @@ export function calculateBaseline(profile: WorkoutProfile, localDate: string): n
   return Number.isFinite(baseline) && baseline > 0 ? baseline : null;
 }
 
-export function validateWorkoutProfile(profile: WorkoutProfile, today: string): void {
+export function validateWorkoutProfile(profile: ProfileBasics, today: string): void {
   if (profile.birthDate && (!parseLocalDateKey(profile.birthDate) || profile.birthDate > today)) throw new Error('请输入有效的出生日期。');
   if (profile.heightCm !== null && (!Number.isFinite(profile.heightCm) || profile.heightCm <= 0 || profile.heightCm > 250)) throw new Error('身高须在 0 至 250 cm 之间。');
-  if (profile.weightKg !== null) validateWeightKg(profile.weightKg);
-}
-
-export function validateWeightKg(weightKg: number): void {
-  if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 500) throw new Error('体重须大于 0 且不超过 500 kg。');
 }
 
 export function calculateEnergyBalance(kcal: number | null, daily: DailyWorkouts) {

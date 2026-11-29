@@ -1,22 +1,21 @@
+import { hasBodyMeasurements, validateBodyMeasurements } from '../domain/body.ts';
 import { calculateBaseline, validateWorkoutProfile } from '../domain/workout.ts';
 import type { WorkoutProfile } from '../domain/workout.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
-import { upsertWeight } from './weight-write.ts';
+import { upsertBodyMeasurements } from './body-write.ts';
 
 export async function readWorkoutProfile(db: NutritionDatabase, today: string): Promise<WorkoutProfile> {
-  const profile = await db.getFirstAsync<Omit<WorkoutProfile, 'weightKg'>>(
-    'SELECT birth_date AS birthDate, height_cm AS heightCm, bmr_sex AS bmrSex FROM user_profile WHERE id = 1', [],
-  );
-  const weight = await db.getFirstAsync<{ weightKg: number }>(
-    'SELECT weight_kg AS weightKg FROM weight_records WHERE local_date <= ? ORDER BY local_date DESC LIMIT 1', [today],
-  );
-  return {
-    birthDate: profile?.birthDate ?? null,
-    heightCm: profile?.heightCm ?? null,
-    bmrSex: profile?.bmrSex ?? null,
-    weightKg: weight?.weightKg ?? null,
-  };
+  const profile = await db.getFirstAsync<WorkoutProfile>(`
+    SELECT birth_date AS birthDate, height_cm AS heightCm, bmr_sex AS bmrSex,
+      (SELECT weight_kg FROM body_records WHERE local_date <= as_of.day AND weight_kg IS NOT NULL ORDER BY local_date DESC LIMIT 1) AS weightKg,
+      (SELECT chest_cm FROM body_records WHERE local_date <= as_of.day AND chest_cm IS NOT NULL ORDER BY local_date DESC LIMIT 1) AS chestCm,
+      (SELECT arm_cm FROM body_records WHERE local_date <= as_of.day AND arm_cm IS NOT NULL ORDER BY local_date DESC LIMIT 1) AS armCm,
+      (SELECT waist_cm FROM body_records WHERE local_date <= as_of.day AND waist_cm IS NOT NULL ORDER BY local_date DESC LIMIT 1) AS waistCm
+    FROM (SELECT 1 AS id, ? AS day) AS as_of LEFT JOIN user_profile USING (id)
+  `, [today]);
+  if (!profile) throw new Error('无法读取身体资料。');
+  return profile;
 }
 
 export async function refreshBaselineSnapshot(db: NutritionDatabase, day: string, timestamp: number) {
@@ -37,14 +36,15 @@ export async function refreshBaselineSnapshot(db: NutritionDatabase, day: string
 
 export async function writeWorkoutProfile(db: NutritionDatabase, today: string, timestamp: number, profile: WorkoutProfile) {
   validateWorkoutProfile(profile, today);
+  validateBodyMeasurements(profile);
   await inTransaction(db, async () => {
     await db.runAsync(`
       INSERT INTO user_profile (id, birth_date, height_cm, bmr_sex, updated_at_ms) VALUES (1, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET birth_date = excluded.birth_date, height_cm = excluded.height_cm,
         bmr_sex = excluded.bmr_sex, updated_at_ms = excluded.updated_at_ms
     `, [profile.birthDate, profile.heightCm, profile.bmrSex, timestamp]);
-    if (profile.weightKg !== null) {
-      await upsertWeight(db, today, profile.weightKg, timestamp);
+    if (hasBodyMeasurements(profile)) {
+      await upsertBodyMeasurements(db, today, profile, timestamp);
     }
     await refreshBaselineSnapshot(db, today, timestamp);
   });

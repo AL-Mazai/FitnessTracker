@@ -10,6 +10,7 @@ import { createNutritionRepository } from '../src/database/nutrition-data.ts';
 import { createDatabaseRunner } from '../src/database/sqlite-types.ts';
 import { createWorkoutRepository } from '../src/database/workout-data.ts';
 import { refreshBaselineSnapshot } from '../src/database/workout-profile-data.ts';
+import { emptyBodyMeasurements } from '../src/domain/body.ts';
 import { emptyGoals } from '../src/domain/nutrition.ts';
 import { exerciseCategories, makeWorkoutDuration, makeWorkoutTiming, repeatWorkoutSets } from '../src/domain/workout.ts';
 import type { WorkoutInput, WorkoutProfile } from '../src/domain/workout.ts';
@@ -18,7 +19,7 @@ import { adapter } from './sqlite-adapter.ts';
 const today = '2025-07-04';
 const tomorrow = '2025-07-05';
 const now = () => new Date(2025, 6, 4, 12);
-const profile: WorkoutProfile = { birthDate: '1990-01-01', heightCm: 175, bmrSex: 'male', weightKg: 70 };
+const profile: WorkoutProfile = { ...emptyBodyMeasurements, birthDate: '1990-01-01', heightCm: 175, bmrSex: 'male', weightKg: 70 };
 
 function squatWorkout(exerciseId: string, day = today): WorkoutInput {
   return {
@@ -61,7 +62,7 @@ test('v1 upgrade preserves nutrition and reopen preserves workouts, sets and MET
   assert.equal(restored.goals.kcal, 2000);
   assert.deepEqual(restored.nutrition, { kcal: 135, proteinG: 12, carbG: 4.5, fatG: 7.5, fiberG: null });
   assert.equal(restored.meals[0].id, 'legacy-meal');
-  assert.equal((await nutrition.searchFoods('', true))[0].id, 'legacy-tofu');
+  assert.equal((await nutrition.searchFoods(''))[0].id, 'legacy-tofu');
   const repository = createWorkoutRepository(run, now);
   const catalog = await repository.listExercises();
   assert.equal(catalog.length, 15);

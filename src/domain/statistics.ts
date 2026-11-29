@@ -1,4 +1,5 @@
 import { parseLocalDateKey, shiftLocalDay, toLocalDateKey } from './local-date.ts';
+import type { BodyRecord } from './body.ts';
 import type { Nutrition } from './nutrition.ts';
 import type { ExerciseCategory } from './workout.ts';
 
@@ -7,13 +8,12 @@ export type DailyMealTotals = Nutrition & { day: string };
 export type DailyExerciseTotals = { day: string; sessions: number; grossKcal: number | null };
 export type WeeklySessions = { week: string; sessions: number };
 export type BodyPartFrequency = { category: ExerciseCategory; sessions: number };
-export type WeightRecord = { id: string; day: string; weightKg: number };
 export type Statistics = {
   meals: DailyMealTotals[];
   workouts: DailyExerciseTotals[];
   weeks: WeeklySessions[];
   bodyParts: BodyPartFrequency[];
-  weights: WeightRecord[];
+  body: BodyRecord[];
 };
 
 export type TrendPoint = { day: string; value: number | null; missing?: 'estimate' | 'fiber' };

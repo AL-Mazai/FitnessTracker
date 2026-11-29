@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Heart, Pencil, Plus } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -19,26 +19,23 @@ type FoodPickerProps = {
 
 export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavingChange, onViewChange }: FoodPickerProps) {
   const [query, setQuery] = useState('');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [version, setVersion] = useState(0);
   const [results, setResults] = useState<{ searchKey: string; foods: Food[]; error?: string } | null>(null);
-  const [favoriteError, setFavoriteError] = useState<string | null>(null);
-  const [favoritePending, setFavoritePending] = useState(false);
-  const favoriteBusy = useRef(false);
   const [customEditor, setCustomEditor] = useState<{ food?: Food } | null>(null);
-  const searchKey = JSON.stringify([query.trim(), favoritesOnly, version]);
+  const search = query.trim();
+  const searchKey = JSON.stringify([search, version]);
   const current = results?.searchKey === searchKey ? results : null;
 
   useEffect(() => {
     let active = true;
-    nutritionRepository.searchFoods(query.trim(), favoritesOnly).then(
+    nutritionRepository.searchFoods(search).then(
       (foods) => { if (active) setResults({ searchKey, foods }); },
       () => {
         if (active) setResults({ searchKey, foods: [], error: '暂时无法读取食物库，请重试。' });
       },
     );
     return () => { active = false; };
-  }, [favoritesOnly, query, searchKey]);
+  }, [search, searchKey]);
 
   function refresh() {
     setVersion((value) => value + 1);
@@ -47,22 +44,6 @@ export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavin
   function showCustomEditor(value: typeof customEditor) {
     onViewChange();
     setCustomEditor(value);
-  }
-
-  async function toggleFavorite(food: Food) {
-    if (favoriteBusy.current) return;
-    favoriteBusy.current = true;
-    setFavoritePending(true);
-    setFavoriteError(null);
-    try {
-      await nutritionRepository.setFoodFavorite(food.id, !food.isFavorite);
-      refresh();
-    } catch {
-      setFavoriteError('收藏更新失败，请重试。');
-    } finally {
-      setFavoritePending(false);
-      favoriteBusy.current = false;
-    }
   }
 
   if (customEditor) {
@@ -94,24 +75,7 @@ export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavin
         placeholder="输入名称，例如鸡胸肉"
         maxLength={80}
       />
-      <View className="flex-row flex-wrap gap-2">
-        <View className="grow">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="只看收藏"
-            accessibilityState={{ selected: favoritesOnly }}
-            onPress={() => setFavoritesOnly(!favoritesOnly)}
-            className={`min-h-[48px] flex-row items-center justify-center gap-2 rounded-control border border-border px-3 py-2 ${favoritesOnly ? 'bg-primarySoft' : 'bg-surface'}`}
-          >
-            <Heart size={17} color={colors.primary} fill={favoritesOnly ? colors.primary : 'none'} />
-            <Text className="shrink text-sm font-semibold text-primary">只看收藏</Text>
-          </Pressable>
-        </View>
-        <View className="grow">
-          <MealAction label="添加自定义食物" icon={Plus} tone="secondary" onPress={() => showCustomEditor({})} />
-        </View>
-      </View>
-      {favoriteError && <MealError message={favoriteError} />}
+      <MealAction label="添加自定义食物" icon={Plus} tone="secondary" onPress={() => showCustomEditor({})} />
       {!current ? (
         <MealLoading label="正在加载食物…" />
       ) : current.error ? (
@@ -122,7 +86,7 @@ export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavin
       ) : current.foods.length === 0 ? (
         <MealPanel>
           <Text className="text-sm text-muted">
-            {query.trim() ? '未找到匹配的食物' : favoritesOnly ? '暂无收藏，可在全部食物中点亮爱心。' : '食物库暂无可用食物。'}
+            {search ? '未找到匹配的食物。' : '食物库还没有记录。添加后可在其他餐次重复使用。'}
           </Text>
         </MealPanel>
       ) : (
@@ -132,9 +96,7 @@ export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavin
               key={food.id}
               food={food}
               separated={index > 0}
-              favoritePending={favoritePending}
               onSelect={() => onSelect(food)}
-              onToggleFavorite={() => void toggleFavorite(food)}
               onEdit={() => showCustomEditor({ food })}
             />
           ))}
@@ -144,17 +106,12 @@ export function FoodPicker({ canReturn, onSelect, onFoodUpdated, onBack, onSavin
   );
 }
 
-function FoodRow({ food, separated, onSelect, onToggleFavorite, favoritePending, onEdit }: {
+function FoodRow({ food, separated, onSelect, onEdit }: {
   food: Food;
   separated: boolean;
   onSelect: () => void;
-  onToggleFavorite: () => void;
-  favoritePending: boolean;
   onEdit: () => void;
 }) {
-  const sourceId = food.sourceRef?.match(/food-details\/(\d+)/)?.[1];
-  const source = food.sourceType === 'custom' ? '自定义' : sourceId ? `USDA FDC #${sourceId}` : 'USDA FoodData Central';
-  const favoriteAction = food.isFavorite ? '取消收藏' : '收藏';
   const name = compactFoodName(food.name);
 
   return (
@@ -164,7 +121,7 @@ function FoodRow({ food, separated, onSelect, onToggleFavorite, favoritePending,
           <View className="min-w-0 flex-1 gap-1">
             <Text className="font-semibold text-text">{name}</Text>
             <Text className="text-xs leading-5 text-muted">
-              {formatAmount(food.per100g.kcal)} kcal / 100 g · {source}
+              {formatAmount(food.per100g.kcal)} kcal / 100 g
             </Text>
             <Text className="text-xs text-muted">膳食纤维 {formatFiber(food.per100g.fiberG)} / 100 g</Text>
           </View>
@@ -175,24 +132,12 @@ function FoodRow({ food, separated, onSelect, onToggleFavorite, favoritePending,
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${favoriteAction}${name}`}
-        accessibilityState={{ disabled: favoritePending, selected: food.isFavorite }}
-        disabled={favoritePending}
-        onPress={onToggleFavorite}
+        accessibilityLabel={`编辑食物${name}`}
+        onPress={onEdit}
         className="h-11 w-11 shrink-0 items-center justify-center rounded-control"
       >
-        <Heart size={20} color={colors.primary} fill={food.isFavorite ? colors.primary : 'none'} />
+        <Pencil size={17} color={colors.muted} />
       </Pressable>
-      {food.sourceType === 'custom' ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`编辑食物${name}`}
-          onPress={onEdit}
-          className="h-11 w-11 shrink-0 items-center justify-center rounded-control"
-        >
-          <Pencil size={17} color={colors.muted} />
-        </Pressable>
-      ) : <View className="w-11 shrink-0" />}
     </View>
   );
 }

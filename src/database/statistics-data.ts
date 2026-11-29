@@ -1,6 +1,7 @@
+import type { BodyRecord } from '../domain/body.ts';
 import { toLocalDateKey } from '../domain/local-date.ts';
 import { validateRange } from '../domain/statistics.ts';
-import type { BodyPartFrequency, DailyExerciseTotals, DailyMealTotals, DateRange, Statistics, WeeklySessions, WeightRecord } from '../domain/statistics.ts';
+import type { BodyPartFrequency, DailyExerciseTotals, DailyMealTotals, DateRange, Statistics, WeeklySessions } from '../domain/statistics.ts';
 import type { DatabaseRunner } from './sqlite-types.ts';
 
 export function createStatisticsRepository(run: DatabaseRunner, now: () => Date = () => new Date()) {
@@ -32,11 +33,12 @@ export function createStatisticsRepository(run: DatabaseRunner, now: () => Date 
           FROM workout_sessions w JOIN workout_exercises e ON e.session_id = w.id
           WHERE w.local_date BETWEEN ? AND ? GROUP BY e.category_snapshot
         `, bounds);
-        const weights = await db.getAllAsync<WeightRecord>(`
-          SELECT id, local_date AS day, weight_kg AS weightKg FROM weight_records
+        const body = await db.getAllAsync<BodyRecord>(`
+          SELECT id, local_date AS day, weight_kg AS weightKg, chest_cm AS chestCm,
+            arm_cm AS armCm, waist_cm AS waistCm FROM body_records
           WHERE local_date BETWEEN ? AND ? ORDER BY local_date
         `, bounds);
-        return { meals, workouts, weeks, bodyParts, weights };
+        return { meals, workouts, weeks, bodyParts, body };
       });
     },
   };

@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
-import { builtinFoods } from '../src/database/food-seed.ts';
 import { DATABASE_VERSION, initializeDatabase } from '../src/database/initialize.ts';
 import { createNutritionRepository } from '../src/database/nutrition-data.ts';
 import { createDatabaseRunner } from '../src/database/sqlite-types.ts';
@@ -18,7 +17,7 @@ const yesterday = '2025-03-09';
 const testTime = new Date(2025, 2, 10, 12);
 const per100g = { kcal: 128.4, proteinG: 7.25, carbG: 14.2, fatG: 4.21, fiberG: 2.65 };
 
-test('migration seeds a new file, and reopen retains custom foods, favorites, and all three meals', async () => {
+test('a new catalog is empty and reopening retains custom foods and all three meals', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fitness-tracker-sqlite-'));
   let database: DatabaseSync | null = null;
   try {
@@ -26,17 +25,13 @@ test('migration seeds a new file, and reopen retains custom foods, favorites, an
     const db = adapter(database);
     await initializeDatabase(db);
     const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
-    assert.equal((await repo.searchFoods('', false)).length, builtinFoods.length);
-    assert.deepEqual(await repo.searchFoods('', true), []);
-    assert.ok((await repo.searchFoods('鸡胸肉', false)).length > 0);
-    assert.ok((await repo.searchFoods('%', false)).every((food) => food.name.includes('%')));
+    assert.deepEqual(await repo.searchFoods(''), []);
 
     const custom = await repo.saveCustomFood({ name: '  Meal 30%  ', per100g });
     assert.match(custom.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.equal(custom.name, 'Meal 30%');
-    assert.deepEqual(await repo.searchFoods('MEAL 30%', false), [custom]);
-    await repo.setFoodFavorite(custom.id, true);
-    await repo.setFoodFavorite(builtinFoods[0].id, true);
+    assert.deepEqual(await repo.searchFoods('MEAL 30%'), [custom]);
+    assert.deepEqual(await repo.searchFoods('_'), []);
     await Promise.all(mealTypes.map((mealType) => repo.saveMeal({
       localDate: today,
       mealType,
@@ -55,11 +50,7 @@ test('migration seeds a new file, and reopen retains custom foods, favorites, an
       DATABASE_VERSION,
     );
     const restored = createNutritionRepository(createDatabaseRunner(async () => reopened), () => testTime);
-    const favorites = await restored.searchFoods('', true);
-    assert.deepEqual(new Set(favorites.map((food) => food.id)), new Set([custom.id, builtinFoods[0].id]));
-    assert.equal((await restored.searchFoods('', false)).length, builtinFoods.length + 1);
-    await restored.setFoodFavorite(custom.id, false);
-    assert.deepEqual((await restored.searchFoods('', true)).map((food) => food.id), [builtinFoods[0].id]);
+    assert.deepEqual(await restored.searchFoods(''), [custom]);
     const daily = await restored.getDailyIntake(today);
     assert.deepEqual(new Set(daily.meals.map((meal) => meal.mealType)), new Set(mealTypes));
     for (const meal of daily.meals) {
@@ -106,7 +97,7 @@ test('historical meal snapshots survive food edits and removal, and change only 
 
   await db.runAsync('DELETE FROM foods WHERE id = ?', [food.id]);
   assert.deepEqual((await repo.getDailyIntake(yesterday)).meals, [{ ...reweighed, foodId: null }]);
-  const replacement = builtinFoods[0];
+  const replacement = await repo.saveCustomFood({ name: '另一种食物', per100g: changed });
   await repo.saveMeal({
     id: original.id, localDate: today, mealType: 'lunch', foodId: replacement.id, portionG: 50,
   });
@@ -153,11 +144,10 @@ test('failed migration rolls back schema and version, then preserves existing ro
   t.after(() => sqlite.close());
   sqlite.exec('CREATE TABLE existing_local_data (name TEXT); INSERT INTO existing_local_data VALUES (\'保留\');');
   const db = adapter(sqlite);
-  let seededRows = 0;
   const failingDb: NutritionDatabase = {
     ...db,
     async runAsync(sql, params) {
-      if (sql.includes('INSERT INTO foods') && ++seededRows === 2) throw new Error('Seed interrupted');
+      if (sql.includes('INSERT INTO exercises')) throw new Error('Seed interrupted');
       return db.runAsync(sql, params);
     },
   };
@@ -178,7 +168,10 @@ test('v2 fiber migration backfills linked USDA meals and preserves unknown histo
     INSERT INTO foods (
       id, name, kcal_per_100g, protein_g_per_100g, carb_g_per_100g, fat_g_per_100g,
       source_type, is_favorite, created_at_ms, updated_at_ms
-    ) VALUES ('legacy-custom', '旧食物', 200, 10, 25, 6, 'custom', 1, 0, 0);
+    ) VALUES
+      ('legacy-custom', '旧食物', 200, 10, 25, 6, 'custom', 1, 0, 0),
+      ('usda-sr-169757', '白米饭', 130, 2.69, 28.17, 0.28, 'builtin', 0, 0, 0),
+      ('usda-sr-172217', '牛奶', 61, 3.15, 4.78, 3.27, 'builtin', 0, 0, 0);
     INSERT INTO meal_records (
       id, local_date, meal_type, food_id, food_name_snapshot,
       kcal_per_100g_snapshot, protein_g_per_100g_snapshot, carb_g_per_100g_snapshot, fat_g_per_100g_snapshot,
@@ -204,7 +197,7 @@ test('v2 fiber migration backfills linked USDA meals and preserves unknown histo
   assert.deepEqual(legacyRows.all(), before);
   assert.equal(sqlite.prepare("SELECT 1 FROM pragma_table_info('meal_records') WHERE name = 'fiber_g'").get(), undefined);
 
-  await initializeDatabase(db);
+  await initializeDatabase(db, 3);
   const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
   assert.equal((await version())?.user_version, 3);
   assert.deepEqual(legacyRows.all(), before);
@@ -215,7 +208,7 @@ test('v2 fiber migration backfills linked USDA meals and preserves unknown histo
   assert.ok(rice.nutrition.fiberG !== null && Math.abs(rice.nutrition.fiberG - 0.6) < 1e-9);
   assert.equal(daily.meals.find(({ id }) => id === 'milk')?.nutrition.fiberG, 0);
   assert.equal(daily.nutrition.fiberG, rice.nutrition.fiberG);
-  assert.equal((await repo.searchFoods('', true))[0].per100g.fiberG, null);
+  assert.equal((await repo.searchFoods(''))[0].per100g.fiberG, null);
   const older = await repo.getDailyIntake(yesterday);
   assert.equal(older.meals.length, 2);
   assert.ok(older.meals.every(({ nutrition }) => nutrition.fiberG === null));
@@ -223,6 +216,18 @@ test('v2 fiber migration backfills linked USDA meals and preserves unknown histo
   await repo.saveCustomFood({ name: '旧食物', per100g: { ...per100g, fiberG: 4 } }, 'legacy-custom');
   await repo.saveMeal({ id: 'custom', localDate: yesterday, mealType: 'dinner', portionG: 200 });
   assert.equal((await repo.getDailyIntake(yesterday)).meals[0].nutrition.fiberG, null);
+
+  await initializeDatabase(db);
+  assert.equal((await version())?.user_version, DATABASE_VERSION);
+  assert.deepEqual(await repo.searchFoods('白米饭'), []);
+  assert.equal((await repo.searchFoods(''))[0].id, 'legacy-custom');
+  assert.deepEqual(sqlite.prepare("SELECT id FROM foods WHERE source_type = 'builtin'").all(), []);
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+  const migrated = await repo.getDailyIntake(today);
+  assert.deepEqual(migrated.meals, daily.meals.map((meal) => ({ ...meal, foodId: null })));
+  await repo.saveMeal({ id: rice.id, localDate: today, mealType: 'lunch', portionG: 75 });
+  const updated = (await repo.getDailyIntake(today)).meals.find(({ id }) => id === rice.id);
+  assert.deepEqual(updated?.nutrition, calculateNutrition(rice.per100g, 75));
 });
 
 test('invalid data and failed daily snapshot writes leave meal and profile records unchanged', async (t) => {
@@ -231,8 +236,9 @@ test('invalid data and failed daily snapshot writes leave meal and profile recor
   const db = adapter(sqlite);
   await initializeDatabase(db);
   const repo = createNutritionRepository(createDatabaseRunner(async () => db), () => testTime);
+  const food = await repo.saveCustomFood({ name: '测试食物', per100g });
   const input = {
-    localDate: today, mealType: 'breakfast' as const, foodId: builtinFoods[0].id, portionG: 100,
+    localDate: today, mealType: 'breakfast' as const, foodId: food.id, portionG: 100,
   };
   await assert.rejects(repo.saveMeal({ ...input, portionG: 0 }), /食用重量/);
   await assert.rejects(repo.saveMeal({ ...input, localDate: '2025-03-11' }), /有效日期/);

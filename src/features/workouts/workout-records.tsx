@@ -67,7 +67,7 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
         })}
         <WorkoutAction label="添加训练" icon={Plus} disabled={!data} onPress={() => setEditor('new')} />
         <WorkoutAction label="训练历史" tone="secondary" onPress={() => setShowHistory(true)} />
-        <WorkoutAction label="身体资料与体重" tone="secondary" onPress={onProfile} />
+        <WorkoutAction label="身体资料" tone="secondary" onPress={onProfile} />
       </WorkoutPanel>
       {showHistory && <WorkoutHistory onClose={() => setShowHistory(false)} onDayChange={(date) => {
         setShowHistory(false);

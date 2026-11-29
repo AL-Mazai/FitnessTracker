@@ -2,6 +2,7 @@ import { Pencil } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
 import { formatAmount } from '../../domain/nutrition';
+import { bodyMetrics } from '../../domain/body';
 import { ageOnDate } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { WorkoutAction, WorkoutError, WorkoutLoading } from '../workouts/workout-controls';
@@ -11,12 +12,9 @@ import { HomePanel } from './home-panel';
 export function ProfileCard({ today, onEdit }: { today: string; onEdit: () => void }) {
   const { data, error, reload } = useWorkoutProfile(today);
   const age = ageOnDate(data?.birthDate ?? null, today);
-  const metrics = data ? [
-    { label: '性别', value: data.bmrSex === 'male' ? '男' : data.bmrSex === 'female' ? '女' : '—' },
-    { label: '年龄', value: age === null ? '—' : `${age} 岁` },
-    { label: '身高', value: data.heightCm === null ? '—' : `${formatAmount(data.heightCm)} cm` },
-    { label: '体重', value: data.weightKg === null ? '—' : `${formatAmount(data.weightKg)} kg` },
-  ] : [];
+  const measurements = data ? bodyMetrics.map(({ label, value, unit }) => ({
+    label, value: data[value] === null ? '—' : `${formatAmount(data[value])} ${unit}`,
+  })) : [];
 
   return (
     <HomePanel>
@@ -30,18 +28,32 @@ export function ProfileCard({ today, onEdit }: { today: string; onEdit: () => vo
           </Pressable>
         </View>
         {data ? (
-          <View className="flex-row flex-wrap gap-2">
-            {metrics.map(({ label, value }) => (
-              <View key={label} className="min-w-[54px] flex-1 gap-1 rounded-control bg-background p-2">
-                <Text className="text-xs text-muted">{label}</Text>
-                <Text className="text-sm font-bold text-text">{value}</Text>
-              </View>
-            ))}
+          <View className="gap-2">
+            <ProfileMetrics items={[
+              { label: '性别', value: data.bmrSex === 'male' ? '男' : data.bmrSex === 'female' ? '女' : '—' },
+              { label: '年龄', value: age === null ? '—' : `${age} 岁` },
+              { label: '身高', value: data.heightCm === null ? '—' : `${formatAmount(data.heightCm)} cm` },
+              measurements[0],
+            ]} />
+            <ProfileMetrics items={measurements.slice(1)} />
           </View>
         ) : error ? (
           <><WorkoutError message={error} /><WorkoutAction label="重新读取资料" tone="secondary" onPress={reload} /></>
         ) : <WorkoutLoading label="正在读取资料…" />}
       </View>
     </HomePanel>
+  );
+}
+
+function ProfileMetrics({ items }: { items: { label: string; value: string }[] }) {
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {items.map(({ label, value }) => (
+        <View key={label} className="min-w-[54px] flex-1 gap-1 rounded-control bg-background p-2">
+          <Text className="text-xs text-muted">{label}</Text>
+          <Text className="text-sm font-bold tabular-nums text-text">{value}</Text>
+        </View>
+      ))}
+    </View>
   );
 }

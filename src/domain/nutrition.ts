@@ -27,12 +27,7 @@ export type NutritionGoals = {
 
 export type CustomFoodInput = { name: string; per100g: Nutrition };
 
-export type Food = CustomFoodInput & {
-  id: string;
-  sourceType: 'builtin' | 'custom';
-  sourceRef: string | null;
-  isFavorite: boolean;
-};
+export type Food = CustomFoodInput & { id: string };
 
 export type MealRecord = {
   id: string;

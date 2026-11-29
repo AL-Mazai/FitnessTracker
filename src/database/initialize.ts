@@ -1,9 +1,8 @@
-import { builtinFoods } from './food-seed.ts';
 import { builtinExercises } from './workout-seed.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
 
-export const DATABASE_VERSION = 3;
+export const DATABASE_VERSION = 4;
 
 // SQLite generates the UUID on insert so every platform uses the same ID format.
 const uuidV4 = `
@@ -87,25 +86,6 @@ async function createNutritionTables(db: NutritionDatabase) {
       updated_at_ms INTEGER NOT NULL
     );
   `);
-
-  const timestamp = Date.now();
-  for (const { id, name, per100g, sourceRef } of builtinFoods) {
-    await db.runAsync(`
-      INSERT INTO foods (
-        id, name, kcal_per_100g, protein_g_per_100g, carb_g_per_100g, fat_g_per_100g,
-        source_type, source_ref, created_at_ms, updated_at_ms
-      ) VALUES (?, ?, ?, ?, ?, ?, 'builtin', ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        name = excluded.name,
-        kcal_per_100g = excluded.kcal_per_100g,
-        protein_g_per_100g = excluded.protein_g_per_100g,
-        carb_g_per_100g = excluded.carb_g_per_100g,
-        fat_g_per_100g = excluded.fat_g_per_100g,
-        source_ref = excluded.source_ref,
-        updated_at_ms = excluded.updated_at_ms
-      WHERE foods.source_type = 'builtin'
-    `, [id, name, per100g.kcal, per100g.proteinG, per100g.carbG, per100g.fatG, sourceRef, timestamp, timestamp]);
-  }
 }
 
 async function createWorkoutTables(db: NutritionDatabase) {
@@ -184,10 +164,15 @@ async function addDietaryFiber(db: NutritionDatabase) {
     ALTER TABLE meal_records ADD COLUMN fiber_g REAL CHECK (fiber_g >= 0);
   `);
 
-  for (const { id, per100g } of builtinFoods) {
+  // USDA SR Legacy fiber values needed when migrating pre-v3 meal snapshots.
+  const legacyFiber = [
+    [173424, 0], [171477, 0], [172388, 0], [170641, 0], [168250, 0], [169757, 0.4], [168928, 1.8],
+    [174924, 2.7], [172217, 0], [173944, 2.6], [171688, 2.4], [169967, 3.3], [170440, 1.8], [168483, 3.3],
+  ];
+  for (const [id, fiber] of legacyFiber) {
     await db.runAsync(`
       UPDATE foods SET fiber_g_per_100g = ? WHERE id = ? AND source_type = 'builtin'
-    `, [per100g.fiberG, id]);
+    `, [fiber, `usda-sr-${id}`]);
   }
 
   await db.execAsync(`
@@ -200,11 +185,31 @@ async function addDietaryFiber(db: NutritionDatabase) {
   `);
 }
 
+async function addBodyRecordsAndRemoveBuiltinFoods(db: NutritionDatabase) {
+  await db.execAsync(`
+    CREATE TABLE body_records (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      local_date TEXT NOT NULL UNIQUE,
+      weight_kg REAL CHECK (weight_kg > 0 AND weight_kg <= 500),
+      chest_cm REAL CHECK (chest_cm > 0 AND chest_cm <= 500),
+      arm_cm REAL CHECK (arm_cm > 0 AND arm_cm <= 200),
+      waist_cm REAL CHECK (waist_cm > 0 AND waist_cm <= 500),
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL,
+      CHECK (coalesce(weight_kg, chest_cm, arm_cm, waist_cm) IS NOT NULL)
+    );
+    INSERT INTO body_records (id, local_date, weight_kg, created_at_ms, updated_at_ms)
+    SELECT id, local_date, weight_kg, created_at_ms, updated_at_ms FROM weight_records;
+    DROP TABLE weight_records;
+    DELETE FROM foods WHERE source_type = 'builtin';
+  `);
+}
+
 export async function initializeDatabase(db: NutritionDatabase, target = DATABASE_VERSION): Promise<void> {
   if (!Number.isInteger(target) || target < 1 || target > DATABASE_VERSION) throw new Error('不支持的数据库目标版本。');
   await db.execAsync('PRAGMA foreign_keys = ON');
 
-  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber];
+  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber, addBodyRecordsAndRemoveBuiltinFoods];
   await inTransaction(db, async () => {
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
     const version = row?.user_version;

@@ -35,7 +35,7 @@ export type SaveWaterInput = {
   volumeMl: number;
 };
 
-type FoodRow = Omit<Food, 'per100g' | 'isFavorite'> & Nutrition & { isFavorite: 0 | 1 };
+type FoodRow = Omit<Food, 'per100g'> & Nutrition;
 type MealRow = Omit<MealRecord, 'per100g' | 'nutrition'> & Nutrition & {
   kcalBase: number;
   proteinBase: number;
@@ -45,7 +45,7 @@ type MealRow = Omit<MealRecord, 'per100g' | 'nutrition'> & Nutrition & {
 };
 
 const foodColumns = `
-  id, name, source_type AS sourceType, source_ref AS sourceRef, is_favorite AS isFavorite,
+  id, name,
   kcal_per_100g AS kcal, protein_g_per_100g AS proteinG,
   carb_g_per_100g AS carbG, fat_g_per_100g AS fatG, fiber_g_per_100g AS fiberG
 `;
@@ -74,8 +74,8 @@ function nutritionValues({ kcal, proteinG, carbG, fatG, fiberG }: Nutrition) {
   return [kcal, proteinG, carbG, fatG, fiberG];
 }
 
-function toFood({ kcal, proteinG, carbG, fatG, fiberG, isFavorite, ...food }: FoodRow): Food {
-  return { ...food, per100g: { kcal, proteinG, carbG, fatG, fiberG }, isFavorite: isFavorite === 1 };
+function toFood({ kcal, proteinG, carbG, fatG, fiberG, ...food }: FoodRow): Food {
+  return { ...food, per100g: { kcal, proteinG, carbG, fatG, fiberG } };
 }
 
 function toMeal({
@@ -106,7 +106,7 @@ function validateDate(date: string, today: string): void {
 
 async function loadActiveFood(db: NutritionDatabase, id: string): Promise<Food> {
   const food = await db.getFirstAsync<FoodRow>(
-    `SELECT ${foodColumns} FROM foods WHERE id = ? AND is_archived = 0`, [id],
+    `SELECT ${foodColumns} FROM foods WHERE id = ? AND source_type = 'custom' AND is_archived = 0`, [id],
   );
   if (!food) throw new Error('此食物已不可用，请重新选择。');
   return toFood(food);
@@ -172,15 +172,15 @@ export function createNutritionRepository(
       });
     },
 
-    searchFoods(query: string, favoritesOnly: boolean): Promise<Food[]> {
+    searchFoods(query: string): Promise<Food[]> {
       return run(async (db) => {
         const search = query.trim().toLowerCase();
         const foods = await db.getAllAsync<FoodRow>(`
           SELECT ${foodColumns} FROM foods
-          WHERE is_archived = 0 AND (? = 0 OR is_favorite = 1)
+          WHERE source_type = 'custom' AND is_archived = 0
             AND (? = '' OR instr(lower(name), ?) > 0)
-          ORDER BY is_favorite DESC, name COLLATE NOCASE, id
-        `, [Number(favoritesOnly), search, search]);
+          ORDER BY name COLLATE NOCASE, id
+        `, [search, search]);
         return foods.map(toFood);
       });
     },
@@ -210,16 +210,6 @@ export function createNutritionRepository(
         `, [...description, timestamp, timestamp]);
         if (!created) throw new Error('无法保存自定义食物。');
         return toFood(created);
-      });
-    },
-
-    setFoodFavorite(id: string, favorite: boolean): Promise<void> {
-      return run(async (db) => {
-        const result = await db.runAsync(
-          'UPDATE foods SET is_favorite = ?, updated_at_ms = ? WHERE id = ? AND is_archived = 0',
-          [Number(favorite), now().getTime(), id],
-        );
-        if (!result.changes) throw new Error('此食物已不可用。');
       });
     },
 

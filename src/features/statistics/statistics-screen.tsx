@@ -5,22 +5,24 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { FeatureOption } from '../../components/feature-option';
 import { FeatureScreen } from '../../components/feature-screen';
+import { bodyMetrics } from '../../domain/body';
+import type { BodyMetric } from '../../domain/body';
 import { dayDistance, mondayOf, rangePage, recentRange, shiftDay, trendPoints } from '../../domain/statistics';
 import type { DateRange, Statistics } from '../../domain/statistics';
 import { exerciseCategories, exerciseCategoryLabels } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { useHomeDay } from '../home/home-date-control';
+import { BodyHistory } from './body-history';
 import { StatButton, StatCard, StatChoices, StatError, StatHeading } from './statistics-controls';
 import { PageControl, RangeSelector } from './statistics-range';
 import type { RangeMode } from './statistics-range';
 import { TrendChart, WeeklyChart } from './trend-chart';
 import { useStatistics } from './use-statistics';
-import { WeightHistory } from './weight-history';
 
 const categories = [
   { key: 'meal', label: '饮食', hint: '热量和营养摄入趋势', icon: Utensils },
   { key: 'workout', label: '训练', hint: '消耗、次数和部位', icon: Activity },
-  { key: 'weight', label: '体重', hint: '体重趋势和称重记录', icon: Scale },
+  { key: 'body', label: '身体', hint: '体重与围度趋势', icon: Scale },
 ] as const;
 
 const metricChoices = [
@@ -40,6 +42,7 @@ export default function StatisticsScreen() {
   const [custom, setCustom] = useState<DateRange | null>(null);
   const [category, setCategory] = useState<Category>('meal');
   const [metric, setMetric] = useState<Metric>('kcal');
+  const [bodyMetric, setBodyMetric] = useState<BodyMetric>('weightKg');
   const range = mode === 'custom' && custom ? custom : recentRange(today, mode === '30' ? 30 : 7);
   const { data, error, retry } = useStatistics(range);
 
@@ -48,7 +51,7 @@ export default function StatisticsScreen() {
   }
 
   return (
-    <FeatureScreen title="统计" description="按日期查看摄入、训练与体重变化。">
+    <FeatureScreen title="统计" description="按日期查看摄入、训练与身体变化。">
       <RangeSelector range={range} mode={mode} today={today} onPreset={setMode} onRange={(next) => {
         setCustom(next);
         setMode('custom');
@@ -60,7 +63,7 @@ export default function StatisticsScreen() {
       </View>
       {data ? (
         <StatisticsPanels key={range.start + range.end} data={data} range={range} category={category} today={today}
-          metricKey={metric} setMetric={setMetric} goRecord={goRecord} />
+          metricKey={metric} setMetric={setMetric} bodyMetric={bodyMetric} setBodyMetric={setBodyMetric} goRecord={goRecord} />
       ) : (
         <StatCard>
           {error ? <><StatError message="统计数据暂时无法读取。" /><StatButton label="重试" onPress={retry} /></>
@@ -71,13 +74,15 @@ export default function StatisticsScreen() {
   );
 }
 
-function StatisticsPanels({ data, range, category, today, metricKey, setMetric, goRecord }: {
+function StatisticsPanels({ data, range, category, today, metricKey, setMetric, bodyMetric, setBodyMetric, goRecord }: {
   data: Statistics; range: DateRange; category: Category; today: string; metricKey: Metric;
-  setMetric: (metric: Metric) => void; goRecord: (entry: 'meal' | 'workout') => void;
+  setMetric: (metric: Metric) => void; bodyMetric: BodyMetric; setBodyMetric: (metric: BodyMetric) => void;
+  goRecord: (entry: 'meal' | 'workout') => void;
 }) {
   const [page, setPage] = useState(0);
   const chart = rangePage(range, page, pageSize);
   const metric = metricChoices.find(({ value }) => value === metricKey) ?? metricChoices[0];
+  const body = bodyMetrics.find(({ value }) => value === bodyMetric) ?? bodyMetrics[0];
   return (
     <View className="gap-4">
       <PageControl page={chart.index} total={chart.total} range={chart.range} onChange={setPage} />
@@ -95,9 +100,10 @@ function StatisticsPanels({ data, range, category, today, metricKey, setMetric, 
         <WorkoutStatistics data={data} chartRange={chart.range} range={range} goRecord={() => goRecord('workout')} />
       ) : (
         <>
-          <TrendChart key={chart.range.end} title="体重变化" points={trendPoints(chart.range, data.weights, ({ weightKg }) => weightKg)}
-            unit="kg" color="#4A678D" weight note="圆点对应实际称重日期。" empty="这段时间暂无体重数据。" />
-          <WeightHistory records={data.weights} today={today} range={range} />
+          <StatCard><StatChoices label="身体指标" options={bodyMetrics} selected={bodyMetric} onSelect={setBodyMetric} /></StatCard>
+          <TrendChart key={body.value + chart.range.end} title={`${body.label}变化`} points={trendPoints(chart.range, data.body, (row) => row[body.value])}
+            unit={body.unit} color={body.color} measurements note="圆点对应实际测量日期。" empty={`这段时间暂无${body.label}数据。`} />
+          <BodyHistory records={data.body} today={today} range={range} />
         </>
       )}
     </View>
@@ -119,7 +125,7 @@ function WorkoutStatistics({ data, chartRange, range, goRecord }: {
 
   return (
     <>
-      <TrendChart key={chartRange.end} title="每日运动消耗估算" points={points} unit="kcal" color="#317B70"
+      <TrendChart key={chartRange.end} title="每日运动消耗估算" points={points} unit="kcal" color="#317B70" estimated
         empty={missing ? '这段时间的训练消耗待估算。' : '这段时间暂无运动消耗记录。'}
         note="无训练日留空。有训练缺少估算时，当日标为待估算。"
         action={data.workouts.length === 0 ? <StatButton label="去记录训练" tone="light" onPress={goRecord} /> : undefined}
