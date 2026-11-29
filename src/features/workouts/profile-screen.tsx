@@ -11,6 +11,8 @@ import { formatDecimalInput, parseDecimalInput } from '../../domain/nutrition';
 import { validateWorkoutProfile } from '../../domain/workout';
 import type { WorkoutProfile } from '../../domain/workout';
 import { colors } from '../../theme/colors';
+import { useHomeDay } from '../home/home-date-control';
+import { BodyHistory } from './body-history';
 import { notifyWorkoutsChanged } from './use-daily-workouts';
 import { useWorkoutProfile } from './use-workout-profile';
 import { WorkoutAction, WorkoutChoice, WorkoutError, WorkoutField, WorkoutLoading, WorkoutPanel } from './workout-controls';
@@ -25,7 +27,9 @@ function goBack() {
 }
 
 export default function ProfileScreen() {
-  const { data, error, reload } = useWorkoutProfile();
+  const { today } = useHomeDay();
+  const { data, error, reload } = useWorkoutProfile(today);
+  const [showHistory, setShowHistory] = useState(false);
   return (
     <FeatureScreen title="身体资料" description="体重用于估算训练消耗。填写完整资料后可估算全天消耗。"
       leading={
@@ -40,6 +44,8 @@ export default function ProfileScreen() {
           <WorkoutAction label="重试" onPress={reload} />
         </WorkoutPanel>
       ) : <WorkoutLoading label="正在读取资料…" />}
+      {showHistory ? <BodyHistory today={today} /> :
+        <WorkoutAction label="查看历史测量" tone="secondary" onPress={() => setShowHistory(true)} />}
     </FeatureScreen>
   );
 }

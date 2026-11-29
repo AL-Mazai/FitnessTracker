@@ -89,6 +89,10 @@ test('v4 upgrade retains workout history and stores reusable plans separately fr
   assert.equal(logged.estimate.weightKg, 70);
   assert.equal(logged.estimate.met, 4.75);
   assert.equal(Math.round(logged.estimate.grossKcal!), 407);
+  const range = { start: '2025-07-01', end: day };
+  assert.deepEqual(await workouts.listWorkoutCalendarEntries(range), [{ localDate: day, names: [plan.name, '训练'] }]);
+  assert.deepEqual(await workouts.listWorkoutCalendarEntries({ ...range, end: '2025-07-03' }), []);
+  await assert.rejects(workouts.listWorkoutCalendarEntries({ ...range, end: '2025-07-05' }), /今天/);
 
   await workouts.saveProfile({ ...profile, weightKg: 80 });
   const nextPlan = await plans.savePlan({
@@ -100,6 +104,7 @@ test('v4 upgrade retains workout history and stores reusable plans separately fr
   await plans.deletePlan(plan.id);
   assert.deepEqual(await plans.listPlans(), []);
   assert.deepEqual(await readLog(), logged);
+  assert.deepEqual(await workouts.listWorkoutCalendarEntries(range), [{ localDate: day, names: [plan.name, '训练'] }]);
   await workouts.saveWorkout({ ...sessionInput, id, planName: undefined });
   assert.deepEqual(await readLog(), logged);
   assert.deepEqual(await db.getAllAsync('PRAGMA foreign_key_check', []), []);

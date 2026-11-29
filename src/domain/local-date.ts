@@ -26,6 +26,13 @@ export function shiftLocalDay(date: Date, days: number): Date {
   return shifted;
 }
 
+export function localMonthStart(date: Date, offset = 0): Date {
+  const month = new Date(date);
+  month.setHours(12, 0, 0, 0);
+  month.setFullYear(date.getFullYear(), date.getMonth() + offset, 1);
+  return month;
+}
+
 export function formatLocalDateLabel(date: Date): string {
   return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
 }

@@ -1,5 +1,5 @@
 import { Pencil, Trash2 } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { bodyRepository } from '../../database/statistics-repository';
@@ -7,24 +7,43 @@ import { bodyMetrics, emptyBodyFields, hasBodyMeasurements, parseBodyFields } fr
 import type { BodyMeasurements, BodyRecord } from '../../domain/body';
 import { parseLocalDateKey } from '../../domain/local-date';
 import { formatAmount, formatDecimalInput } from '../../domain/nutrition';
-import type { DateRange } from '../../domain/statistics';
 import { colors } from '../../theme/colors';
-import { notifyWorkoutsChanged } from '../workouts/use-daily-workouts';
-import { StatButton, StatCard, StatError, StatField, StatHeading, StatModal } from './statistics-controls';
+import { StatButton, StatCard, StatError, StatField, StatHeading, StatModal } from '../statistics/statistics-controls';
+import { notifyWorkoutsChanged, useWorkoutRevisionNumber } from './use-daily-workouts';
+import { WorkoutLoading } from './workout-controls';
 
 type Editor = { kind: 'add' } | { kind: 'edit' | 'delete'; record: BodyRecord };
 const rowsPerPage = 14;
 
-export function BodyHistory({ records, today, range }: { records: BodyRecord[]; today: string; range: DateRange }) {
+export function BodyHistory({ today }: { today: string }) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [visible, setVisible] = useState(rowsPerPage);
+  const [records, setRecords] = useState<BodyRecord[] | 'error' | null>(null);
+  const [retry, setRetry] = useState(0);
+  const revision = useWorkoutRevisionNumber();
+  useEffect(() => {
+    let active = true;
+    void bodyRepository.listThrough(today).then(
+      (data) => { if (active) setRecords(data); },
+      () => { if (active) setRecords('error'); },
+    );
+    return () => { active = false; };
+  }, [today, retry, revision]);
+
   return (
     <>
       <StatCard>
-        <StatHeading>身体记录</StatHeading>
-        <StatButton label="添加身体记录" onPress={() => setEditor({ kind: 'add' })} />
-        {records.length === 0 && <Text className="text-sm text-muted">所选范围内还没有身体记录。</Text>}
-        {records.slice().reverse().slice(0, visible).map((record) => (
+        <StatHeading>历史测量</StatHeading>
+        <StatButton label="补录身体测量" onPress={() => setEditor({ kind: 'add' })} />
+        {records === null && <WorkoutLoading label="正在读取历史测量…" />}
+        {records === 'error' && (
+          <>
+            <StatError message="历史测量暂时无法读取。" />
+            <StatButton label="重新读取历史测量" tone="light" onPress={() => { setRecords(null); setRetry((count) => count + 1); }} />
+          </>
+        )}
+        {Array.isArray(records) && records.length === 0 && <Text className="text-sm text-muted">暂无身体测量记录。</Text>}
+        {Array.isArray(records) && records.slice(0, visible).map((record) => (
           <View key={record.id} className="flex-row items-center gap-1 border-t border-border pt-2">
             <View className="min-w-0 flex-1 gap-1">
               <Text className="text-sm font-semibold tabular-nums text-text">{record.day}</Text>
@@ -47,19 +66,19 @@ export function BodyHistory({ records, today, range }: { records: BodyRecord[]; 
             </Pressable>
           </View>
         ))}
-        {visible < records.length && <StatButton label="加载更多身体记录" tone="light" onPress={() => setVisible((value) => value + rowsPerPage)} />}
+        {Array.isArray(records) && visible < records.length && <StatButton label="加载更多身体记录" tone="light" onPress={() => setVisible((value) => value + rowsPerPage)} />}
       </StatCard>
-      {editor && <BodyEditor editor={editor} today={today} range={range} onClose={() => setEditor(null)} />}
+      {editor && <BodyEditor editor={editor} today={today} onClose={() => setEditor(null)} />}
     </>
   );
 }
 
-function BodyEditor({ editor, today, range, onClose }: {
-  editor: Editor; today: string; range: DateRange; onClose: () => void;
+function BodyEditor({ editor, today, onClose }: {
+  editor: Editor; today: string; onClose: () => void;
 }) {
   const record = editor.kind === 'add' ? null : editor.record;
   const removing = editor.kind === 'delete';
-  const [day, setDay] = useState(record?.day ?? range.end);
+  const [day, setDay] = useState(record?.day ?? today);
   const [fields, setFields] = useState(() => {
     const values = { ...emptyBodyFields };
     if (record) {
@@ -118,7 +137,6 @@ function BodyEditor({ editor, today, range, onClose }: {
                 keyboardType="decimal-pad" disabled={busy} />
             ))}
             <Text className="text-xs leading-5 text-muted">{record ? '留空可移除这一天的对应测量值。' : '只更新已填写的项目，至少填写一项。'}</Text>
-            {(day < range.start || day > range.end) && <Text className="text-xs leading-5 text-muted">该日期在当前统计范围外，切换范围后可查看。</Text>}
           </>
         )}
         <StatError message={error} />

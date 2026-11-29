@@ -1,6 +1,8 @@
 import { parseLocalDateKey, toLocalDateKey } from '../domain/local-date.ts';
+import { validateRange } from '../domain/statistics.ts';
+import type { DateRange } from '../domain/statistics.ts';
 import { calculateBaseline, estimateWorkoutForSave, exerciseCategoryLabels, validateWorkout, workoutParameters } from '../domain/workout.ts';
-import type { DailyWorkouts, Exercise, ExerciseCategory, WorkoutEstimate, WorkoutExercise, WorkoutInput, WorkoutProfile, WorkoutSession, WorkoutSet } from '../domain/workout.ts';
+import type { DailyWorkouts, Exercise, ExerciseCategory, WorkoutCalendarEntry, WorkoutEstimate, WorkoutExercise, WorkoutInput, WorkoutProfile, WorkoutSession, WorkoutSet } from '../domain/workout.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { DatabaseRunner, NutritionDatabase } from './sqlite-types.ts';
 import { readWorkoutProfile, refreshBaselineSnapshot, writeWorkoutProfile } from './workout-profile-data.ts';
@@ -138,6 +140,23 @@ export function createWorkoutRepository(run: DatabaseRunner, now: () => Date = (
           [toLocalDateKey(now())],
         );
         return rows.map(({ localDate }) => localDate);
+      });
+    },
+    async listWorkoutCalendarEntries(range: DateRange): Promise<WorkoutCalendarEntry[]> {
+      validateRange(range, toLocalDateKey(now()));
+      return run(async (db) => {
+        const rows = await db.getAllAsync<{ localDate: string; planName: string | null }>(`
+          SELECT local_date AS localDate, plan_name_snapshot AS planName
+          FROM workout_sessions WHERE local_date BETWEEN ? AND ?
+          ORDER BY local_date, plan_name_snapshot IS NULL, start_at_ms, id
+        `, [range.start, range.end]);
+        const entries = new Map<string, string[]>();
+        for (const { localDate, planName } of rows) {
+          const names = entries.get(localDate) ?? [];
+          names.push(planName ?? '训练');
+          entries.set(localDate, names);
+        }
+        return Array.from(entries, ([localDate, names]) => ({ localDate, names }));
       });
     },
     getDailyWorkouts(day: string): Promise<DailyWorkouts> {

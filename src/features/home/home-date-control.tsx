@@ -61,7 +61,7 @@ export function HomeDateControl({ day, today, selectDay }: HomeDateControlProps)
 
   return (
     <View className="gap-2">
-      <View className="flex-row items-stretch gap-2" style={styles.control}>
+      <View style={styles.control}>
         <DayButton
           label="前一天"
           Icon={ChevronLeft}
@@ -135,6 +135,9 @@ function DayButton({ disabled, Icon, label, onPress }: DayButtonProps) {
 
 const styles = StyleSheet.create({
   control: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 4,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,

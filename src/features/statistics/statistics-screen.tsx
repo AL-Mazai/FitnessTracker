@@ -12,7 +12,6 @@ import type { DateRange, Statistics } from '../../domain/statistics';
 import { exerciseCategories, exerciseCategoryLabels } from '../../domain/workout';
 import { colors } from '../../theme/colors';
 import { useHomeDay } from '../home/home-date-control';
-import { BodyHistory } from './body-history';
 import { StatButton, StatCard, StatChoices, StatError, StatHeading } from './statistics-controls';
 import { PageControl, RangeSelector } from './statistics-range';
 import type { RangeMode } from './statistics-range';
@@ -62,7 +61,7 @@ export default function StatisticsScreen() {
         ))}
       </View>
       {data ? (
-        <StatisticsPanels key={range.start + range.end} data={data} range={range} category={category} today={today}
+        <StatisticsPanels key={range.start + range.end} data={data} range={range} category={category}
           metricKey={metric} setMetric={setMetric} bodyMetric={bodyMetric} setBodyMetric={setBodyMetric} goRecord={goRecord} />
       ) : (
         <StatCard>
@@ -74,8 +73,8 @@ export default function StatisticsScreen() {
   );
 }
 
-function StatisticsPanels({ data, range, category, today, metricKey, setMetric, bodyMetric, setBodyMetric, goRecord }: {
-  data: Statistics; range: DateRange; category: Category; today: string; metricKey: Metric;
+function StatisticsPanels({ data, range, category, metricKey, setMetric, bodyMetric, setBodyMetric, goRecord }: {
+  data: Statistics; range: DateRange; category: Category; metricKey: Metric;
   setMetric: (metric: Metric) => void; bodyMetric: BodyMetric; setBodyMetric: (metric: BodyMetric) => void;
   goRecord: (entry: 'meal' | 'workout') => void;
 }) {
@@ -103,7 +102,6 @@ function StatisticsPanels({ data, range, category, today, metricKey, setMetric, 
           <StatCard><StatChoices label="身体指标" options={bodyMetrics} selected={bodyMetric} onSelect={setBodyMetric} /></StatCard>
           <TrendChart key={body.value + chart.range.end} title={`${body.label}变化`} points={trendPoints(chart.range, data.body, (row) => row[body.value])}
             unit={body.unit} color={body.color} measurements note="圆点对应实际测量日期。" empty={`这段时间暂无${body.label}数据。`} />
-          <BodyHistory records={data.body} today={today} range={range} />
         </>
       )}
     </View>

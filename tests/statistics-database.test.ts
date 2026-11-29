@@ -173,6 +173,7 @@ test('v3 weights keep their IDs and body measurements can be saved on different 
     ...profile, heightCm: 176, weightKg: 71.25, chestCm: 101, armCm: 36.5, waistCm: 82.5,
   });
   const [oldRow, earlier, last] = (await stats.getRange(range)).body;
+  assert.deepEqual((await body.listThrough(sunday)).map(({ id }) => id), [earlier.id, oldRow.id]);
   assert.equal(oldRow.weightKg, 71.25);
   assert.equal(earlier.waistCm, null);
   assert.equal(last.weightKg, null);

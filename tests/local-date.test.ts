@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   formatLocalDateLabel,
   formatLocalWeekday,
+  localMonthStart,
   parseLocalDateKey,
   shiftLocalDay,
   toLocalDateKey,
@@ -31,4 +32,12 @@ test('day navigation handles month, year, and daylight-saving boundaries', () =>
   assert.equal(toLocalDateKey(newYear), '2026-01-01');
   assert.equal(toLocalDateKey(shiftLocalDay(new Date(2024, 1, 29), 1)), '2024-03-01');
   assert.equal(toLocalDateKey(shiftLocalDay(new Date(2026, 2, 7), 2)), '2026-03-09');
+});
+
+test('calendar month navigation starts at local noon and handles leap days and year changes', () => {
+  const leapDay = parseLocalDateKey('2024-02-29')!;
+  assert.equal(toLocalDateKey(localMonthStart(leapDay)), '2024-02-01');
+  assert.equal(localMonthStart(leapDay).getHours(), 12);
+  assert.equal(toLocalDateKey(shiftLocalDay(localMonthStart(leapDay, 1), -1)), '2024-02-29');
+  assert.equal(toLocalDateKey(localMonthStart(new Date(2026, 0, 31), -1)), '2025-12-01');
 });

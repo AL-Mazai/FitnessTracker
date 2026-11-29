@@ -34,6 +34,7 @@ export type WorkoutExercise = {
   durationS: number | null;
   sets: WorkoutSet[];
 };
+export type WorkoutCalendarEntry = { localDate: string; names: string[] };
 export type WorkoutTiming = {
   localDate: string;
   timeZone: string;

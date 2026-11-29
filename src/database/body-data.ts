@@ -1,5 +1,5 @@
 import { hasBodyMeasurements, validateBodyMeasurements } from '../domain/body.ts';
-import type { BodyMeasurements } from '../domain/body.ts';
+import type { BodyMeasurements, BodyRecord } from '../domain/body.ts';
 import { parseLocalDateKey, toLocalDateKey } from '../domain/local-date.ts';
 import { upsertBodyMeasurements } from './body-write.ts';
 import { inTransaction } from './sqlite-types.ts';
@@ -8,6 +8,13 @@ import { refreshBaselineSnapshot } from './workout-profile-data.ts';
 
 export function createBodyRepository(run: DatabaseRunner, now: () => Date = () => new Date()) {
   return {
+    listThrough(day: string) {
+      return run((db) => db.getAllAsync<BodyRecord>(`
+        SELECT id, local_date AS day, weight_kg AS weightKg, chest_cm AS chestCm,
+          arm_cm AS armCm, waist_cm AS waistCm FROM body_records
+        WHERE local_date <= ? ORDER BY local_date DESC
+      `, [day]));
+    },
     save(day: string, values: BodyMeasurements, id?: string) {
       return run(async (db) => {
         const time = now();
