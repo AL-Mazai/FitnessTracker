@@ -14,7 +14,8 @@ const sessionColumns = `
   id, local_date AS localDate, time_zone AS timeZone, start_at_ms AS startAtMs,
   end_at_ms AS endAtMs, duration_s AS durationS, activity, intensity, speed_kmh AS speedKmh,
   met_snapshot AS met, met_source_snapshot AS source, estimated_weight_kg AS weightKg,
-  estimated_gross_kcal AS grossKcal, estimated_net_kcal AS netKcal, estimation_version AS version
+  estimated_gross_kcal AS grossKcal, estimated_net_kcal AS netKcal, estimation_version AS version,
+  plan_name_snapshot AS planName
 `;
 
 function validateDay(day: string, today: string) {
@@ -85,9 +86,9 @@ async function writeSession(db: NutritionDatabase, input: WorkoutInput, estimate
     INSERT INTO workout_sessions (
       local_date, time_zone, start_at_ms, end_at_ms, duration_s, activity, intensity, speed_kmh,
       met_snapshot, met_source_snapshot, estimated_weight_kg, estimated_gross_kcal,
-      estimated_net_kcal, estimation_version, updated_at_ms, created_at_ms
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
-  `, [...values, stamp]);
+      estimated_net_kcal, estimation_version, updated_at_ms, created_at_ms, plan_name_snapshot
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
+  `, [...values, stamp, input.planName?.trim() ?? null]);
   if (!row) throw new Error('无法保存训练。');
   return row.id;
 }
@@ -96,7 +97,7 @@ async function writeMovements(db: NutritionDatabase, sessionId: string, movement
   for (const [position, exercise] of movements.entries()) {
     const row = await db.getFirstAsync<{ id: string }>(`
       INSERT INTO workout_exercises (session_id, exercise_id, name_snapshot, category_snapshot, position, duration_s)
-      VALUES (?,?,?,?,?,?) RETURNING id
+      VALUES (?,(SELECT id FROM exercises WHERE id=?),?,?,?,?) RETURNING id
     `, [sessionId, exercise.exerciseId, exercise.name.trim(), exercise.category, position + 1, exercise.durationS]);
     if (!row) throw new Error('无法保存训练动作。');
     for (const [index, set] of exercise.sets.entries()) {

@@ -1,4 +1,3 @@
-import { Plus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Keyboard, Text } from 'react-native';
 
@@ -6,27 +5,29 @@ import { workoutRepository } from '../../database/workout-repository';
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
 import { formatAmount, formatDecimalInput, parseDecimalInput } from '../../domain/nutrition';
 import { estimateWorkoutForSave, exerciseCategoryLabels, makeWorkoutDuration, validateWorkout, workoutSessionLabel, workoutTimeFields } from '../../domain/workout';
-import type { Exercise, WorkoutInput, WorkoutSession } from '../../domain/workout';
+import type { WorkoutInput, WorkoutSession } from '../../domain/workout';
+import type { WorkoutPlan } from '../../domain/workout-plan';
 import { ExercisePicker } from './exercise-picker';
 import { notifyWorkoutsChanged } from './use-daily-workouts';
 import { useWorkoutProfile } from './use-workout-profile';
-import { WorkoutAction, WorkoutChoice, WorkoutError, WorkoutField, WorkoutPanel } from './workout-controls';
-import { makeMovementDraft, toWorkoutMovement, WorkoutMovementForm } from './workout-movement-form';
+import { WorkoutAction, WorkoutError, WorkoutLoading, WorkoutPanel } from './workout-controls';
+import { useWorkoutMovements, WorkoutDurationField, WorkoutMovementsFields } from './workout-form-fields';
+import { toWorkoutMovement } from './workout-movement-form';
+import { WorkoutPlanMovements } from './workout-plan-movements';
 
-const durations = [15, 30, 45, 60, 90].map((minutes) => ({ value: String(minutes), label: String(minutes) }));
-
-export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPickerOpen }: {
+export function WorkoutEditor({ day, session, plan, onClose, onFinish, onBusy, onPickerOpen }: {
   day: string;
   session?: WorkoutSession;
+  plan?: WorkoutPlan;
   onClose: () => void;
   onFinish: () => void;
   onBusy: (busy: boolean) => void;
   onPickerOpen: () => void;
 }) {
   const profile = useWorkoutProfile();
-  const [minutes, setMinutes] = useState(session ? formatDecimalInput(session.durationS / 60) : '');
-  const [movements, setMovements] = useState(() => (session?.exercises ?? []).map(makeMovementDraft));
-  const nextKey = useRef(-1);
+  const [minutes, setMinutes] = useState(session ? formatDecimalInput(session.durationS / 60) : plan ? String(plan.durationMinutes) : '');
+  const draft = useWorkoutMovements(session?.exercises ?? plan?.exercises ?? []);
+  const [adjustMoves, setAdjustMoves] = useState(false);
   const [mode, setMode] = useState<'detail' | 'edit' | 'picker'>(session ? 'detail' : 'edit');
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
@@ -40,8 +41,8 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPicke
   function makeInput(): WorkoutInput {
     const timing = originalDuration ? session : makeWorkoutDuration(day, duration ?? NaN, new Date(), session);
     const { localDate, timeZone, startAtMs, endAtMs, durationS } = timing;
-    const exercises = movements.map(toWorkoutMovement);
-    const base = { id: session?.id, localDate, timeZone, startAtMs, endAtMs, durationS, exercises };
+    const exercises = draft.movements.map(toWorkoutMovement);
+    const base = { id: session?.id, planName: plan?.name, localDate, timeZone, startAtMs, endAtMs, durationS, exercises };
     const input: WorkoutInput = !session || session.estimate.version === 2
       ? { ...base, estimationMode: 'automatic' }
       : { ...base, activity: session.activity, intensity: session.intensity, speedKmh: session.speedKmh };
@@ -50,7 +51,7 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPicke
   }
 
   let preview: ReturnType<typeof estimateWorkoutForSave> | null = null;
-  if (mode === 'edit' && canAdd && movements.length) {
+  if (mode === 'edit' && canAdd && draft.movements.length) {
     try {
       preview = estimateWorkoutForSave(makeInput(), profile.data?.weightKg ?? null, session);
     } catch {
@@ -87,20 +88,16 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPicke
     }
   }
 
-  function addExercise(exercise: Exercise) {
-    const key = nextKey.current--;
-    const draft = makeMovementDraft({ exerciseId: exercise.id, name: exercise.name, category: exercise.category, durationS: null, sets: [] }, key);
-    setMovements((items) => [...items, draft]);
-    setMode('edit');
-    setError(null);
-  }
-
   function changeMinutes(value: string) {
     setMinutes(value);
     setError(null);
   }
 
-  if (mode === 'picker') return <ExercisePicker onSelect={addExercise} onBack={() => setMode('edit')} onBusy={onBusy} />;
+  if (mode === 'picker') return <ExercisePicker onSelect={(exercise) => {
+    draft.add(exercise);
+    setMode('edit');
+    setError(null);
+  }} onBack={() => setMode('edit')} onBusy={onBusy} />;
   if (mode === 'detail' && session) return (
     <>
       <WorkoutDetails session={session} />
@@ -118,30 +115,17 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPicke
     </>
   );
 
-  return (
+  const compact = plan && !adjustMoves;
+  const saveControls = (
     <>
-      <WorkoutPanel>
-        <Text accessibilityRole="header" className="text-lg font-bold text-text">训练总时长</Text>
-        <WorkoutChoice label="总时长快捷选项（分钟）" values={durations} selected={minutes} onSelect={changeMinutes} disabled={pending} />
-        <WorkoutField label="总时长（分钟）" value={minutes} onChange={changeMinutes} maxLength={4}
-          keyboardType="number-pad" placeholder="选择上方时长或输入分钟数" disabled={pending} />
-        {minutes !== '' && !canAdd && <WorkoutError message="请输入 1 至 1440 分钟的整数。" />}
-      </WorkoutPanel>
-      {movements.map((item) => (
-        <WorkoutMovementForm key={item.key} draft={item} disabled={pending} onChange={(draft) => {
-          setMovements((all) => all.map((current) => current.key === draft.key ? draft : current));
-          setError(null);
-        }} onRemove={() => {
-          setMovements((all) => all.filter(({ key }) => key !== item.key));
-          setError(null);
-        }} />
-      ))}
-      <WorkoutAction label="添加动作" icon={Plus} tone="secondary" disabled={pending || !canAdd} onPress={() => {
-        Keyboard.dismiss();
-        onPickerOpen();
-        setMode('picker');
-      }} />
-      {preview && (
+      {preview && !profile.data && !profile.error && preview.weightKg === null && <WorkoutLoading label="正在读取估算体重…" />}
+      {preview && profile.error && preview.weightKg === null && (
+        <WorkoutPanel>
+          <WorkoutError message={profile.error} />
+          <WorkoutAction label="重新读取体重" tone="secondary" disabled={pending} onPress={profile.reload} />
+        </WorkoutPanel>
+      )}
+      {preview && (profile.data || preview.weightKg !== null) && (
         <WorkoutPanel>
           <Text className="font-semibold text-text">运动消耗估算</Text>
           <Text className="text-lg font-bold text-primary">
@@ -151,10 +135,37 @@ export function WorkoutEditor({ day, session, onClose, onFinish, onBusy, onPicke
             {preview.weightKg === null ? '可在首页身体资料填写体重，再编辑并保存这条训练。' :
               `${formatAmount(preview.met)} MET · 估算体重 ${formatAmount(preview.weightKg)} kg`}
           </Text>
+          {preview.source.includes('混合类型等时估算') && (
+            <Text className="text-xs text-muted">估算按不同运动类型均分总时长。</Text>
+          )}
         </WorkoutPanel>
       )}
       <WorkoutError message={error} />
-      <WorkoutAction label={pending ? '正在保存…' : '保存训练'} onPress={save} disabled={pending || !canAdd || !movements.length} />
+      <WorkoutAction label={pending ? '正在保存…' : '保存训练'} onPress={save} disabled={pending || !canAdd || !draft.movements.length} />
+    </>
+  );
+
+  return (
+    <>
+      {plan && <Text accessibilityRole="header" className="text-lg font-bold text-text">{plan.name}</Text>}
+      <WorkoutDurationField minutes={minutes} onChange={changeMinutes} valid={canAdd} disabled={pending} planned={Boolean(plan)} />
+      {compact ? (
+        <>
+          {saveControls}
+          <WorkoutPanel>
+            <WorkoutAction label="调整本次动作和组次" tone="secondary" disabled={pending} onPress={() => setAdjustMoves(true)} />
+            <WorkoutPlanMovements exercises={plan.exercises} />
+          </WorkoutPanel>
+        </>
+      ) : (
+        <>
+          <WorkoutMovementsFields draft={draft} canAdd={canAdd} disabled={pending} onChange={() => setError(null)} onAdd={() => {
+            onPickerOpen();
+            setMode('picker');
+          }} />
+          {saveControls}
+        </>
+      )}
       <WorkoutAction label="取消" tone="secondary" onPress={onClose} disabled={pending} />
     </>
   );

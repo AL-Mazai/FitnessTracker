@@ -65,6 +65,19 @@ test('automatic MET uses distinct activity types across one total duration', () 
   assert.equal(estimate([running], null).grossKcal, null);
 });
 
+test('swimming and running use their own reference MET without double-counting mixed duration', () => {
+  const timing = makeWorkoutDuration('2026-11-24', 60, new Date(2026, 10, 24, 12));
+  const swim: WorkoutExercise = { exerciseId: 'exercise-swim', name: '游泳', category: 'cardio', durationS: null, sets: [] };
+  const run: WorkoutExercise = { ...swim, exerciseId: 'exercise-run-outdoor', name: '跑步' };
+  const estimate = (exercises: WorkoutExercise[]) =>
+    estimateWorkoutForSave({ ...timing, estimationMode: 'automatic', exercises }, 70);
+  assert.equal(estimate([swim]).met, 6);
+  assert.match(estimate([swim]).source, /18310/);
+  assert.equal(estimate([run]).met, 7.5);
+  assert.equal(estimate([swim, run]).met, 6.75);
+  assert.equal(estimate([swim, run]).grossKcal, (estimate([swim]).grossKcal! + estimate([run]).grossKcal!) / 2);
+});
+
 test('uniform group entry expands to independent sets and validates bounds', () => {
   const sets = repeatWorkoutSets(4, { weightKg: 40, reps: 10 });
   sets[3].reps = 8;

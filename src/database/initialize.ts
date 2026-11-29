@@ -2,7 +2,7 @@ import { builtinExercises } from './workout-seed.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
 
-export const DATABASE_VERSION = 4;
+export const DATABASE_VERSION = 5;
 
 // SQLite generates the UUID on insert so every platform uses the same ID format.
 const uuidV4 = `
@@ -205,11 +205,31 @@ async function addBodyRecordsAndRemoveBuiltinFoods(db: NutritionDatabase) {
   `);
 }
 
+async function addWorkoutPlans(db: NutritionDatabase) {
+  await db.execAsync(`
+    CREATE TABLE workout_plans (
+      id TEXT PRIMARY KEY NOT NULL DEFAULT (${uuidV4}),
+      name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 60),
+      duration_minutes INTEGER NOT NULL CHECK (duration_minutes BETWEEN 1 AND 1440),
+      exercises_json TEXT NOT NULL CHECK (json_valid(exercises_json) AND
+        json_type(exercises_json) = 'array' AND json_array_length(exercises_json) > 0),
+      created_at_ms INTEGER NOT NULL,
+      updated_at_ms INTEGER NOT NULL
+    );
+    ALTER TABLE workout_sessions ADD COLUMN plan_name_snapshot TEXT
+      CHECK (length(trim(plan_name_snapshot)) BETWEEN 1 AND 60);
+    INSERT INTO exercises (id, name, category, source_type, created_at_ms, updated_at_ms)
+      VALUES ('exercise-swim', '游泳', 'cardio', 'builtin', unixepoch() * 1000, unixepoch() * 1000),
+             ('exercise-run-outdoor', '跑步', 'cardio', 'builtin', unixepoch() * 1000, unixepoch() * 1000)
+      ON CONFLICT(name, category) DO NOTHING;
+  `);
+}
+
 export async function initializeDatabase(db: NutritionDatabase, target = DATABASE_VERSION): Promise<void> {
   if (!Number.isInteger(target) || target < 1 || target > DATABASE_VERSION) throw new Error('不支持的数据库目标版本。');
   await db.execAsync('PRAGMA foreign_keys = ON');
 
-  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber, addBodyRecordsAndRemoveBuiltinFoods];
+  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber, addBodyRecordsAndRemoveBuiltinFoods, addWorkoutPlans];
   await inTransaction(db, async () => {
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
     const version = row?.user_version;

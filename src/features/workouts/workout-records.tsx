@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef, Ref } from 'react';
-import { ChevronRight, Dumbbell, Plus, X } from 'lucide-react-native';
+import { ChevronRight, ClipboardList, Dumbbell, Plus, X } from 'lucide-react-native';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -8,10 +8,12 @@ import { workoutRepository } from '../../database/workout-repository';
 import { formatLocalDateLabel, parseLocalDateKey } from '../../domain/local-date';
 import { formatAmount } from '../../domain/nutrition';
 import { workoutSessionLabel, workoutTimeFields } from '../../domain/workout';
+import type { WorkoutPlan } from '../../domain/workout-plan';
 import { colors } from '../../theme/colors';
 import { useDailyWorkouts } from './use-daily-workouts';
 import { WorkoutAction, WorkoutError, WorkoutLoading, WorkoutPanel } from './workout-controls';
 import { WorkoutEditor } from './workout-editor';
+import { WorkoutPlans } from './workout-plans';
 
 type Props = {
   day: string;
@@ -28,12 +30,17 @@ export function WorkoutRecords(props: Props) {
 
 function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
   const { data, error, reload } = useDailyWorkouts(day);
-  const [editor, setEditor] = useState(recordId ?? (openAdd ? 'new' : null));
+  const [editor, setEditor] = useState<
+    { mode: 'select' | 'manage' } | { mode: 'new'; plan?: WorkoutPlan } | { mode: 'session'; id: string } | null
+  >(recordId ? { mode: 'session', id: recordId } : openAdd ? { mode: 'select' } : null);
   const [showHistory, setShowHistory] = useState(false);
   const [saving, setSaving] = useState(false);
   const editorScroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const session = editor === 'new' ? undefined : data?.sessions.find(({ id }) => id === editor);
+  const session = editor?.mode === 'session' ? data?.sessions.find(({ id }) => id === editor.id) : undefined;
   const close = () => { if (!saving) setEditor(null); };
+  const toTop = () => editorScroll.current?.scrollTo({ y: 0, animated: false });
+  const title = editor?.mode === 'select' ? '选择训练计划' : editor?.mode === 'manage' ? '训练计划' :
+    editor?.mode === 'new' ? '新训练' : '训练详情';
 
   return (
     <View className="gap-4">
@@ -54,7 +61,7 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
             <Pressable key={workout.id} accessibilityRole="button"
               accessibilityLabel={`查看${label}，${clock?.start ?? duration}，${workout.exercises.map(({ name }) => name).join('、')}`}
               className="min-h-[60px] flex-row items-center gap-2 rounded-control bg-background px-3 py-2"
-              onPress={() => setEditor(workout.id)}
+              onPress={() => setEditor({ mode: 'session', id: workout.id })}
             >
               <View className="flex-1 gap-1">
                 <Text className="font-semibold text-text">{label} · {clock ? `${clock.start}–${clock.end}` : duration}</Text>
@@ -65,7 +72,8 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
             </Pressable>
           );
         })}
-        <WorkoutAction label="添加训练" icon={Plus} disabled={!data} onPress={() => setEditor('new')} />
+        <WorkoutAction label="添加训练" icon={Plus} disabled={!data} onPress={() => setEditor({ mode: 'select' })} />
+        <WorkoutAction label="管理训练计划" icon={ClipboardList} tone="secondary" onPress={() => setEditor({ mode: 'manage' })} />
         <WorkoutAction label="训练历史" tone="secondary" onPress={() => setShowHistory(true)} />
         <WorkoutAction label="身体资料" tone="secondary" onPress={onProfile} />
       </WorkoutPanel>
@@ -74,10 +82,15 @@ function WorkoutDay({ day, recordId, openAdd, onDayChange, onProfile }: Props) {
         onDayChange(date);
       }} />}
       {editor && (
-        <WorkoutModal title={editor === 'new' ? '新训练' : '训练详情'} onClose={close} disabled={saving} scrollRef={editorScroll}>
-          {editor === 'new' || session
-            ? <WorkoutEditor day={day} session={session} onClose={close} onFinish={() => setEditor(null)} onBusy={setSaving}
-                onPickerOpen={() => editorScroll.current?.scrollTo({ y: 0, animated: false })} />
+        <WorkoutModal title={title} onClose={close} disabled={saving} scrollRef={editorScroll}>
+          {editor.mode === 'select' || editor.mode === 'manage'
+            ? <WorkoutPlans onBusy={setSaving} onViewChange={toTop}
+                onSelect={editor.mode === 'select' ? (plan) => { setEditor({ mode: 'new', plan }); toTop(); } : undefined}
+                onManual={editor.mode === 'select' ? () => { setEditor({ mode: 'new' }); toTop(); } : undefined} />
+            : editor.mode === 'new' || session
+              ? <WorkoutEditor day={day} session={session} plan={editor.mode === 'new' ? editor.plan : undefined}
+                  onClose={editor.mode === 'new' ? () => { setEditor({ mode: 'select' }); toTop(); } : close}
+                  onFinish={() => setEditor(null)} onBusy={setSaving} onPickerOpen={toTop} />
             : data
               ? <WorkoutError message="这一天没有找到这条训练。" />
               : error

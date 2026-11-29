@@ -51,6 +51,7 @@ export type WorkoutEstimate = {
 };
 export type WorkoutSession = WorkoutTiming & {
   id: string;
+  planName: string | null;
   activity: WorkoutActivity;
   intensity: WorkoutIntensity;
   speedKmh: number | null;
@@ -58,7 +59,7 @@ export type WorkoutSession = WorkoutTiming & {
   exercises: WorkoutExercise[];
 };
 type WorkoutParameters = Pick<WorkoutSession, 'activity' | 'intensity' | 'speedKmh'>;
-export type WorkoutInput = WorkoutTiming & { id?: string; exercises: WorkoutExercise[] } &
+export type WorkoutInput = WorkoutTiming & { id?: string; planName?: string; exercises: WorkoutExercise[] } &
   ({ estimationMode: 'automatic' } | (WorkoutParameters & { estimationMode?: undefined }));
 type ProfileBasics = {
   birthDate: string | null;
@@ -113,20 +114,31 @@ export function estimateWorkout(args: {
   return calculateWorkoutCalories(met, source, args.durationS, args.weightKg, 1);
 }
 
-const cardioActivities = new Map<string, Exclude<WorkoutActivity, 'strength'>>([
+const cardioActivities = new Map<string, Exclude<WorkoutActivity, 'strength'> | 'swim'>([
   ['exercise-walk', 'walk'], ['exercise-run', 'run'], ['exercise-cycle', 'cycle'],
+  ['exercise-run-outdoor', 'run'], ['exercise-swim', 'swim'],
 ]);
 
-function workoutActivityForExercise(exercise: Pick<WorkoutExercise, 'category' | 'exerciseId'>) {
+function workoutActivityForExercise(exercise: Pick<WorkoutExercise, 'category' | 'exerciseId' | 'name'>) {
   if (exercise.category !== 'cardio') return 'strength';
-  return cardioActivities.get(exercise.exerciseId ?? '') ?? 'cardio';
+  const known = cardioActivities.get(exercise.exerciseId ?? '');
+  if (known) return known;
+  if (exercise.name === '游泳') return 'swim';
+  if (exercise.name === '跑步') return 'run';
+  return 'cardio';
+}
+
+export function isPlannedCardio(exercise: Pick<WorkoutExercise, 'category' | 'exerciseId' | 'name'>): boolean {
+  const activity = workoutActivityForExercise(exercise);
+  return activity === 'run' || activity === 'swim';
 }
 
 export function workoutParameters(input: WorkoutInput): WorkoutParameters {
   if (input.estimationMode === 'automatic') {
     const [first] = input.exercises;
     const activity = first ? workoutActivityForExercise(first) : 'strength';
-    return { activity: activity === 'cardio' ? 'walk' : activity, intensity: 'moderate', speedKmh: null };
+    // Automatic sessions derive their activity from exercise snapshots. These columns serve the legacy estimator.
+    return { activity: activity === 'cardio' || activity === 'swim' ? 'walk' : activity, intensity: 'moderate', speedKmh: null };
   }
   const { activity, intensity, speedKmh } = input;
   return { activity, intensity, speedKmh };
@@ -134,9 +146,10 @@ export function workoutParameters(input: WorkoutInput): WorkoutParameters {
 
 function automaticWorkoutMet(exercises: WorkoutExercise[]) {
   const activities = [...new Set(exercises.map(workoutActivityForExercise))].sort();
-  const entries = activities.map((activity) => {
+  const entries = activities.map((activity): MetEntry => {
     if (activity === 'strength') return metByIntensity.strength.low;
     if (activity === 'cardio') return metByIntensity.walk.moderate;
+    if (activity === 'swim') return ['18310', 6];
     return metByIntensity[activity].moderate;
   });
   const met = entries.reduce((sum, [, value]) => sum + value, 0) / entries.length;
@@ -210,10 +223,12 @@ export function makeWorkoutDuration(localDate: string, minutes: number, now: Dat
 }
 
 export function workoutSessionLabel(session: WorkoutSession) {
+  if (session.planName) return session.planName;
   if (session.estimate.version === 1) return activityLabels[session.activity];
   const types = new Set(session.exercises.map(workoutActivityForExercise));
   if (types.size > 1) return '混合训练';
   const [type] = types;
+  if (type === 'swim') return '游泳';
   return type === 'cardio' || !type ? '有氧训练' : activityLabels[type];
 }
 
@@ -242,8 +257,17 @@ export function validateWorkout(input: WorkoutInput): void {
   if (input.estimationMode !== 'automatic' && (!Object.hasOwn(activityLabels, input.activity) || !Object.hasOwn(intensityLabels, input.intensity))) {
     throw new Error('请选择运动类型和强度。');
   }
-  if (!input.exercises.length) throw new Error('请至少添加一个训练动作。');
-  for (const exercise of input.exercises) {
+  if (input.planName !== undefined) validateWorkoutPlanName(input.planName);
+  validateWorkoutExercises(input.exercises, durationS);
+  if (input.estimationMode !== 'automatic' && input.speedKmh !== null &&
+    (input.activity === 'strength' || !Number.isFinite(input.speedKmh) || input.speedKmh <= 0 || input.speedKmh > 100)) {
+    throw new Error('有氧运动速度须大于 0 且不超过 100 km/h。');
+  }
+}
+
+export function validateWorkoutExercises(exercises: WorkoutExercise[], durationS: number) {
+  if (!exercises.length) throw new Error('请至少添加一个训练动作。');
+  for (const exercise of exercises) {
     if (!exercise.name.trim() || !Object.hasOwn(exerciseCategoryLabels, exercise.category)) throw new Error('请检查训练动作。');
     if (exercise.durationS !== null && (!Number.isInteger(exercise.durationS) || exercise.durationS < 1 || exercise.durationS > durationS)) {
       throw new Error(`${exercise.name}的时长须大于 0 且不超过本次训练时长。`);
@@ -253,10 +277,11 @@ export function validateWorkout(input: WorkoutInput): void {
       throw new Error(`${exercise.name}每组重量须为 0 至 1000 kg，次数须为 1 至 9999 的整数。`);
     }
   }
-  if (input.estimationMode !== 'automatic' && input.speedKmh !== null &&
-    (input.activity === 'strength' || !Number.isFinite(input.speedKmh) || input.speedKmh <= 0 || input.speedKmh > 100)) {
-    throw new Error('有氧运动速度须大于 0 且不超过 100 km/h。');
-  }
+}
+
+export function validateWorkoutPlanName(name: string) {
+  const length = name.trim().length;
+  if (length < 1 || length > 60) throw new Error('请输入 1 至 60 个字符的计划名称。');
 }
 
 export function isValidWorkoutSet({ weightKg, reps }: WorkoutSet): boolean {

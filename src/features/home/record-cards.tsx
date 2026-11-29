@@ -105,8 +105,8 @@ export function WorkoutCard({ data, onWorkoutPress }: { data: DailyWorkouts; onW
               onPress={() => onWorkoutPress(session.id)} style={styles.workoutAction}>
               <Dumbbell color={colors.primary} size={19} strokeWidth={1.7} />
               <View className="flex-1">
-                <Text className="font-medium text-text">{movements}</Text>
-                <Text style={styles.muted}>{time} · {label}</Text>
+                <Text className="font-medium text-text">{session.planName ?? movements}</Text>
+                <Text style={styles.muted}>{time} · {session.planName ? `${session.exercises.length} 个动作` : label}</Text>
               </View>
               <Text style={styles.actionLabel}>详情</Text>
             </Pressable>

@@ -65,7 +65,7 @@ test('v1 upgrade preserves nutrition and reopen preserves workouts, sets and MET
   assert.equal((await nutrition.searchFoods(''))[0].id, 'legacy-tofu');
   const repository = createWorkoutRepository(run, now);
   const catalog = await repository.listExercises();
-  assert.equal(catalog.length, 15);
+  assert.equal(catalog.length, 17);
   assert.deepEqual(new Set(catalog.map(({ category }) => category)), new Set(exerciseCategories));
   const custom = await repository.createExercise('保加利亚分腿蹲', 'legs');
   await assert.rejects(repository.createExercise(custom.name, custom.category), /同名/);
