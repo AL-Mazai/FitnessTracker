@@ -68,7 +68,6 @@ export default function HomeScreen() {
             <NutritionCard
               intake={intake.data}
               onGoalsPress={() => router.push({ pathname: '/intake', params: { mode: 'goals' } })}
-              onWaterPress={() => router.push({ pathname: '/intake', params: { mode: 'water', date: day } })}
             />
           ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>

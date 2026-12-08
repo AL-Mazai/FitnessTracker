@@ -1,5 +1,5 @@
-import { Bean, Droplets, Flame, Wheat } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Bean, Flame, Wheat } from 'lucide-react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { formatAmount } from '../../domain/nutrition';
@@ -11,7 +11,6 @@ const nutrients = [
   { key: 'proteinG', label: '蛋白质', unit: 'g', tint: '#BEE9D4', ink: '#27654E', Icon: Bean },
   { key: 'carbG', label: '碳水', spokenLabel: '碳水化合物', unit: 'g', tint: '#F8DCA5', ink: '#845A16', Icon: Wheat },
   { key: 'fatG', label: '脂肪', unit: 'g', tint: '#F1CBDB', ink: '#8D3F5C', Icon: Flame },
-  { key: 'waterMl', label: '饮水', unit: 'ml', tint: '#CFE2F9', ink: '#305E91', Icon: Droplets },
 ] as const;
 
 type Nutrient = (typeof nutrients)[number];
@@ -72,15 +71,11 @@ function NutrientRing({ nutrient, measure }: { nutrient: Nutrient; measure: Meas
   );
 }
 
-export function NutritionCard({ intake, onGoalsPress, onWaterPress }: {
+export function NutritionCard({ intake, onGoalsPress }: {
   intake: DailyIntake;
   onGoalsPress: () => void;
-  onWaterPress: () => void;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const useTwoColumns = width < 350 || fontScale >= 1.25;
-  const rows = useTwoColumns ? [nutrients.slice(0, 2), nutrients.slice(2)] : [nutrients];
-  const totals = { ...intake.nutrition, waterMl: intake.waterMl };
+  const { nutrition: totals, goals } = intake;
 
   return (
     <HomePanel>
@@ -99,22 +94,14 @@ export function NutritionCard({ intake, onGoalsPress, onWaterPress }: {
             {intake.goals.kcal === null ? '热量目标未设置' : `目标 ${formatAmount(intake.goals.kcal)} kcal`}
           </Text>
         </View>
-        {rows.map((row) => (
-          <View className="flex-row justify-between gap-1" key={row[0].label}>
-            {row.map((nutrient) => (
-              <NutrientRing
-                key={nutrient.key}
-                nutrient={nutrient}
-                measure={{ amount: totals[nutrient.key], target: intake.goals[nutrient.key] }}
-              />
-            ))}
-          </View>
-        ))}
-        <View className="flex-row flex-wrap gap-2 border-t border-border pt-2">
-          <Pressable accessibilityRole="button" className="min-h-[44px] flex-1 items-center justify-center rounded-control bg-primarySoft px-3" onPress={onWaterPress}>
-            <Text className="font-semibold text-primary">记录饮水</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" className="min-h-[44px] flex-1 items-center justify-center rounded-control px-3" onPress={onGoalsPress}>
+        <View className="flex-row gap-1">
+          {nutrients.map((nutrient) => (
+            <NutrientRing key={nutrient.key} nutrient={nutrient}
+              measure={{ amount: totals[nutrient.key], target: goals[nutrient.key] }} />
+          ))}
+        </View>
+        <View className="border-t border-border pt-3">
+          <Pressable accessibilityRole="button" className="min-h-[44px] items-center justify-center rounded-control bg-primarySoft px-3" onPress={onGoalsPress}>
             <Text className="font-semibold text-primary">每日目标</Text>
           </Pressable>
         </View>

@@ -1,4 +1,4 @@
-import { parseLocalDateKey, shiftLocalDay, toLocalDateKey } from './local-date.ts';
+import { localMonthStart, parseLocalDateKey, shiftLocalDay, toLocalDateKey } from './local-date.ts';
 import type { BodyRecord } from './body.ts';
 import type { Nutrition } from './nutrition.ts';
 import type { ExerciseCategory } from './workout.ts';
@@ -6,6 +6,9 @@ import type { ExerciseCategory } from './workout.ts';
 export type DateRange = { start: string; end: string };
 export type DailyMealTotals = Nutrition & { day: string };
 export type DailyExerciseTotals = { day: string; sessions: number; grossKcal: number | null };
+export type DailyEnergyBalance = { day: string; balanceKcal: number | null };
+export type EnergyPeriod = 'day' | 'week' | 'month';
+export type EnergyBalancePeriod = DateRange & { balanceKcal: number | null; estimatedDays: number; calendarDays: number };
 export type WeeklySessions = { week: string; sessions: number };
 export type BodyPartFrequency = { category: ExerciseCategory; sessions: number };
 export type Statistics = {
@@ -14,6 +17,7 @@ export type Statistics = {
   weeks: WeeklySessions[];
   bodyParts: BodyPartFrequency[];
   body: BodyRecord[];
+  energyBalances: DailyEnergyBalance[];
 };
 
 export type TrendPoint = { day: string; value: number | null; missing?: 'estimate' | 'fiber' };
@@ -43,6 +47,30 @@ export function mondayOf(day: string): string {
   const date = parseLocalDateKey(day);
   if (!date) throw new Error('请选择有效的日期。');
   return toLocalDateKey(shiftLocalDay(date, -((date.getDay() + 6) % 7)));
+}
+
+export function energyBalancePeriods(range: DateRange, rows: DailyEnergyBalance[], period: EnergyPeriod): EnergyBalancePeriod[] {
+  const groups = new Map<string, EnergyBalancePeriod>();
+  for (const { day, balanceKcal } of rows) {
+    if (day < range.start || day > range.end) continue;
+    const monthStart = `${day.slice(0, 7)}-01`;
+    const start = period === 'week' ? mondayOf(day) : period === 'month' ? monthStart : day;
+    let group = groups.get(start);
+    if (!group) {
+      const end = period === 'week' ? shiftDay(start, 6) : period === 'month'
+        ? toLocalDateKey(shiftLocalDay(localMonthStart(parseLocalDateKey(monthStart)!, 1), -1))
+        : start;
+      const first = start < range.start ? range.start : start;
+      const last = end > range.end ? range.end : end;
+      group = { start: first, end: last, balanceKcal: null, estimatedDays: 0, calendarDays: dayDistance(first, last) + 1 };
+      groups.set(start, group);
+    }
+    if (balanceKcal !== null) {
+      group.balanceKcal = (group.balanceKcal ?? 0) + balanceKcal;
+      group.estimatedDays += 1;
+    }
+  }
+  return [...groups.values()].sort((first, second) => second.start.localeCompare(first.start));
 }
 
 // Pages start from the most recent end of the selected range.

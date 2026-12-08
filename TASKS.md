@@ -80,7 +80,7 @@
 3. 在 `android/` 中运行 `.\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a"`。本机 Windows 构建使用了较短的 CMake 中间目录 `build/c`、`CMAKE_OBJECT_PATH_MAX=250` 和最多两个并行 C++ 编译任务。
 4. 用本地发布密钥重新签名 `android/app/build/outputs/apk/release/app-release.apk`，并保留同一密钥供后续覆盖安装。通过 `apksigner verify --verbose`、`zipalign -c -P 16 4` 和 `aapt dump badging` 核对产物。
 
-当前发布包为 `build/FitnessTracker-0.1.7-android-arm64.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），适用于 ARM64 设备。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
+当前发布包为 `build/FitnessTracker-0.1.8-android-arm64.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），适用于 ARM64 设备。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
 
 - [x] 0.1.1 将应用显示名改为「猛男一号」，使用用户提供的图片生成传统与自适应桌面图标。已核验 APK 中的中文名称、图标资源、版本号和与 0.1.0 一致的签名证书。
 - [x] 修复本地网页预览的 NativeWind 主题初始化错误，验证首页可打开。类型检查、ESLint 和 26 项自动测试通过。
@@ -109,3 +109,8 @@
 - [x] 0.1.7 将历史测量管理移到身体资料页，统计页保留身体趋势。首页和记录页使用同一套应用内月历，按月读取训练计划名称快照。日期格显示首个计划及额外次数，选中后可查看完整名称。
 - [x] 类型检查、ESLint 和上海、纽约时区下各 36 项测试通过。320 px 网页验证了跨月查看、历史计划标记、480 px 高度下的日期选择和身体趋势。ARM64 APK 通过签名、对齐及入口检查，证书与 0.1.6 一致。
 - [ ] Android 实机覆盖安装后核对月历排版及历史训练标记。
+- [x] 0.1.8 移除首页和每日目标的饮水入口，保留已有饮水数据。统计页热量指标新增每日、每周、每月缺口和盈余，按可估算日期汇总并显示天数。
+- [x] TypeScript、ESLint 和上海、纽约时区下各 38 项测试通过，覆盖历史基线、运动净值、缺测和跨周跨月汇总。
+- [x] 320 px 网页验证三个营养环、目标保存、日周月切换、日期范围和首页热量差一致。
+- [x] 0.1.8 ARM64 APK 已通过签名和对齐检查，证书与 0.1.7 一致。
+- [ ] Android 实机覆盖安装后核对热量缺口统计。

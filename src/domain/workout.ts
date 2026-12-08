@@ -320,7 +320,7 @@ export function validateWorkoutProfile(profile: ProfileBasics, today: string): v
   if (profile.heightCm !== null && (!Number.isFinite(profile.heightCm) || profile.heightCm <= 0 || profile.heightCm > 250)) throw new Error('身高须在 0 至 250 cm 之间。');
 }
 
-export function calculateEnergyBalance(kcal: number | null, daily: DailyWorkouts) {
+export function calculateEnergyBalance(kcal: number | null, daily: Pick<DailyWorkouts, 'baselineKcal' | 'netKcal'>) {
   const totalKcal = daily.baselineKcal === null || daily.netKcal === null ? null : daily.baselineKcal + daily.netKcal;
   return { totalKcal, balanceKcal: kcal === null || totalKcal === null ? null : kcal - totalKcal };
 }

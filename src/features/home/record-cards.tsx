@@ -136,7 +136,7 @@ export function EnergyBalanceCard({ kcal, hasMeals, workouts }: { kcal: number |
     { label: '估算运动净消耗', amount: workouts?.netKcal == null ? '待估算' : estimate(workouts.netKcal) },
     { label: '估算全天总消耗', amount: totalKcal === null ? '待估算' : estimate(totalKcal) },
     { label: '估算热量差', amount: balanceKcal === null ? (kcal !== null && !hasMeals ? '暂无饮食' : '待估算')
-      : Math.round(balanceKcal) === 0 ? '约 0 kcal' : `${balanceKcal > 0 ? '盈余' : '缺口'} ${estimate(Math.abs(balanceKcal))}` },
+      : Math.round(Math.abs(balanceKcal)) === 0 ? '约 0 kcal' : `${balanceKcal > 0 ? '盈余' : '缺口'} ${estimate(Math.abs(balanceKcal))}` },
   ];
   return (
     <HomePanel>

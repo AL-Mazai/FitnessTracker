@@ -18,7 +18,6 @@ const goalFields = [
   { key: 'proteinG', label: '蛋白质目标（g）' },
   { key: 'carbG', label: '碳水目标（g）' },
   { key: 'fatG', label: '脂肪目标（g）' },
-  { key: 'waterMl', label: '饮水目标（ml）' },
 ] as const;
 
 export default function IntakeScreen() {
@@ -132,7 +131,6 @@ function GoalForm({ goals, onDone }: { goals: NutritionGoals; onDone: () => void
       proteinG: value('proteinG'),
       carbG: value('carbG'),
       fatG: value('fatG'),
-      waterMl: value('waterMl'),
     };
   });
   const submission = useIntakeWrite();
@@ -158,7 +156,6 @@ function GoalForm({ goals, onDone }: { goals: NutritionGoals; onDone: () => void
       {goalFields.map(({ key, label }) => (
         <Field
           key={key}
-          integer={key === 'waterMl'}
           label={label}
           value={draft[key]}
           onChange={(value) => {
