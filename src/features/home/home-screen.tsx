@@ -73,7 +73,7 @@ export default function HomeScreen() {
         </HomeSection>
         <HomeSection title="饮食记录">
           {intake.data ? (
-            <MealCard records={intake.data.meals} onMealPress={goToMeal} />
+            <MealCard key={day} records={intake.data.meals} onMealPress={goToMeal} />
           ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>
         <HomeSection title="运动记录">

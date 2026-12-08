@@ -1,8 +1,9 @@
-import { ChevronRight, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, ChevronUp, Dumbbell, Moon, Plus, Sun, Sunrise } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { compactFoodName, formatAmount, mealLabels } from '../../domain/nutrition';
-import type { MealRecord, MealType } from '../../domain/nutrition';
+import type { MealRecord, MealType, RegularMealType } from '../../domain/nutrition';
 import { calculateEnergyBalance, workoutSessionLabel, workoutTimeFields } from '../../domain/workout';
 import type { DailyWorkouts } from '../../domain/workout';
 import { colors } from '../../theme/colors';
@@ -18,33 +19,58 @@ export function MealCard({ records, onMealPress }: {
   records: MealRecord[];
   onMealPress: (meal: MealType, recordId?: string) => void;
 }) {
+  const [expandedMeals, setExpandedMeals] = useState<Partial<Record<RegularMealType, boolean>>>({});
+
   return (
     <HomePanel>
       {meals.map(({ key, Icon, tint, ink }, index) => {
         const label = mealLabels[key];
         const items = records.filter((record) => record.mealType === key);
+        const expanded = Boolean(expandedMeals[key]);
+        const Chevron = expanded ? ChevronUp : ChevronDown;
+        const totalKcal = items.reduce((total, record) => total + record.nutrition.kcal, 0);
+        const summary = items.length === 0 ? '暂无食物' : `${items.length} 项食物 · ${formatAmount(totalKcal)} kcal`;
+        const mealSummary = (
+          <>
+            <View style={[styles.mealIcon, { backgroundColor: tint }]}>
+              <Icon color={ink} size={18} strokeWidth={1.8} />
+            </View>
+            <View style={styles.mealCopy}>
+              <Text style={styles.mealTitle}>{label}</Text>
+              <Text style={styles.muted}>{summary}</Text>
+            </View>
+          </>
+        );
+
         return (
           <View key={key} style={[styles.mealGroup, index !== 0 && styles.separator]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`添加${label}食物`}
-              onPress={() => onMealPress(key)}
-              android_ripple={{ color: colors.primarySoft }}
-            >
-              <View style={styles.mealLine}>
-                <View style={[styles.mealIcon, { backgroundColor: tint }]}>
-                  <Icon color={ink} size={18} strokeWidth={1.8} />
-                </View>
-                <View style={styles.mealCopy}>
-                  <Text style={styles.mealTitle}>{label}</Text>
-                  <Text style={styles.muted}>{items.length === 0 ? '暂无食物' : `${items.length} 项食物`}</Text>
-                </View>
+            <View style={styles.mealHeader}>
+              {items.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label}，${summary}`}
+                  aria-expanded={expanded}
+                  onPress={() => setExpandedMeals((previous) => ({ ...previous, [key]: !previous[key] }))}
+                  style={({ pressed }) => [styles.mealLine, pressed && styles.pressed]}
+                >
+                  {mealSummary}
+                  <Chevron color={colors.muted} size={17} />
+                </Pressable>
+              ) : (
+                <View style={styles.mealLine}>{mealSummary}</View>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`添加${label}食物`}
+                onPress={() => onMealPress(key)}
+                style={({ pressed }) => [styles.mealAddAction, pressed && styles.pressed]}
+              >
                 <View style={styles.mealAdd}>
                   <Plus color={colors.primary} size={19} strokeWidth={1.7} />
                 </View>
-              </View>
-            </Pressable>
-            {items.length > 0 && (
+              </Pressable>
+            </View>
+            {expanded && items.length > 0 && (
               <View style={styles.mealFoods}>
                 {items.map((record, itemIndex) => {
                   const name = compactFoodName(record.foodName);
@@ -153,7 +179,9 @@ export function EnergyBalanceCard({ kcal, hasMeals, workouts }: { kcal: number |
 
 const styles = StyleSheet.create({
   mealGroup: { paddingVertical: 5, gap: 5 },
+  mealHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mealLine: {
+    flex: 1,
     minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
@@ -161,6 +189,7 @@ const styles = StyleSheet.create({
   },
   mealIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   mealCopy: { flex: 1, minWidth: 0, gap: 2 },
+  mealAddAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   mealAdd: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
   mealTitle: { color: colors.text, fontSize: 15, fontWeight: '600' },
   mealFoods: { backgroundColor: colors.background, borderRadius: 12, overflow: 'hidden' },
