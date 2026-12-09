@@ -62,6 +62,9 @@ test('validates domain ranges and all four meal keys', () => {
     assert.throws(() => validateCustomFood({ ...food, per100g: { ...food.per100g, fiberG } }), /膳食纤维/);
   }
   assert.throws(() => validateGoals({ ...emptyGoals, kcal: 0 }));
-  assert.doesNotThrow(() => validateGoals({ ...emptyGoals, kcal: 1750.5, waterMl: 2000 }));
+  for (const fiberG of [0, -1, 10001, NaN, Infinity]) {
+    assert.throws(() => validateGoals({ ...emptyGoals, fiberG }), /目标须在/);
+  }
+  assert.doesNotThrow(() => validateGoals({ ...emptyGoals, kcal: 1750.5, fiberG: 25.5, waterMl: 2000 }));
   assert.throws(() => validateWaterVolume(15.5));
 });

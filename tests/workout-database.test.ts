@@ -11,7 +11,6 @@ import { createDatabaseRunner } from '../src/database/sqlite-types.ts';
 import { createWorkoutRepository } from '../src/database/workout-data.ts';
 import { refreshBaselineSnapshot } from '../src/database/workout-profile-data.ts';
 import { emptyBodyMeasurements } from '../src/domain/body.ts';
-import { emptyGoals } from '../src/domain/nutrition.ts';
 import { exerciseCategories, makeWorkoutDuration, makeWorkoutTiming, repeatWorkoutSets } from '../src/domain/workout.ts';
 import type { WorkoutInput, WorkoutProfile } from '../src/domain/workout.ts';
 import { adapter } from './sqlite-adapter.ts';
@@ -52,8 +51,9 @@ test('v1 upgrade preserves nutrition and reopen preserves workouts, sets and MET
       portion_g, kcal, protein_g, carb_g, fat_g, created_at_ms, updated_at_ms
     ) VALUES ('legacy-meal', '${today}', 'lunch', 'legacy-tofu', '豆腐', 90, 8, 3, 5, 150, 135, 12, 4.5, 7.5, 0, 0);
   `);
-  await nutrition.saveWater({ localDate: today, volumeMl: 300 });
-  await nutrition.saveGoals(today, { ...emptyGoals, kcal: 2000 });
+  await db.runAsync('INSERT INTO water_records (local_date, volume_ml, created_at_ms, updated_at_ms) VALUES (?, 300, 0, 0)', [today]);
+  await db.runAsync('INSERT INTO user_profile (id, kcal_goal, updated_at_ms) VALUES (1, 2000, 0)', []);
+  await db.runAsync('INSERT INTO daily_energy_contexts (local_date, kcal_goal, updated_at_ms) VALUES (?, 2000, 0)', [today]);
 
   await initializeDatabase(db);
   assert.equal((await getVersion())?.user_version, DATABASE_VERSION);

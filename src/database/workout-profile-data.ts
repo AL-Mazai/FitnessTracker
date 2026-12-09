@@ -23,10 +23,10 @@ export async function refreshBaselineSnapshot(db: NutritionDatabase, day: string
   const baseline = calculateBaseline(profile, day);
   await db.runAsync(`
     INSERT INTO daily_energy_contexts (
-      local_date, kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, water_ml_goal,
+      local_date, kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, fiber_g_goal, water_ml_goal,
       baseline_kcal, baseline_weight_kg, baseline_formula_version, updated_at_ms
     )
-    SELECT ?, kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, water_ml_goal, ?, ?, ?, ?
+    SELECT ?, kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, fiber_g_goal, water_ml_goal, ?, ?, ?, ?
     FROM (SELECT 1 AS id) LEFT JOIN user_profile USING (id) WHERE true
     ON CONFLICT(local_date) DO UPDATE SET baseline_kcal = excluded.baseline_kcal,
       baseline_weight_kg = excluded.baseline_weight_kg, baseline_formula_version = excluded.baseline_formula_version,

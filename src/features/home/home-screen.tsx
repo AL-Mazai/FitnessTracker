@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IntakeStatus } from '../../components/intake-status';
-import type { MealType } from '../../domain/nutrition';
+import type { MealRecord } from '../../domain/nutrition';
 import { colors } from '../../theme/colors';
 import { useDailyIntake } from '../nutrition/use-daily-intake';
 import { useDailyWorkouts } from '../workouts/use-daily-workouts';
@@ -22,15 +22,15 @@ export default function HomeScreen() {
   const intake = useDailyIntake(day);
   const workouts = useDailyWorkouts(day);
 
-  function goToMeal(meal: MealType, recordId?: string) {
+  function openMealRecord(record: MealRecord) {
     router.navigate({
       pathname: '/record',
       params: {
         entry: 'meal',
-        date: day,
-        meal,
-        recordId: recordId ?? '',
-        openAdd: recordId ? '0' : '1',
+        date: record.localDate,
+        meal: record.mealType,
+        recordId: record.id,
+        openAdd: '0',
         request: String(Date.now()),
       },
     });
@@ -73,7 +73,7 @@ export default function HomeScreen() {
         </HomeSection>
         <HomeSection title="饮食记录">
           {intake.data ? (
-            <MealCard key={day} records={intake.data.meals} onMealPress={goToMeal} />
+            <MealCard key={day} records={intake.data.meals} onRecordPress={openMealRecord} />
           ) : <IntakeStatus error={intake.error} onRetry={intake.reload} />}
         </HomeSection>
         <HomeSection title="运动记录">

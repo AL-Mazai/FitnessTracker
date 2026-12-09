@@ -18,6 +18,7 @@ const goalFields = [
   { key: 'proteinG', label: '蛋白质目标（g）' },
   { key: 'carbG', label: '碳水目标（g）' },
   { key: 'fatG', label: '脂肪目标（g）' },
+  { key: 'fiberG', label: '膳食纤维目标（g）' },
 ] as const;
 
 export default function IntakeScreen() {
@@ -131,6 +132,7 @@ function GoalForm({ goals, onDone }: { goals: NutritionGoals; onDone: () => void
       proteinG: value('proteinG'),
       carbG: value('carbG'),
       fatG: value('fatG'),
+      fiberG: value('fiberG'),
     };
   });
   const submission = useIntakeWrite();

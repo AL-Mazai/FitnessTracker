@@ -21,12 +21,12 @@ const circumference = 2 * Math.PI * 29;
 function NutrientRing({ nutrient, amount, target }: {
   nutrient: Nutrient;
   amount: number | null;
-  target?: number | null;
+  target: number | null;
 }) {
   const { label, tint, ink, Icon } = nutrient;
   const progress = target && amount !== null ? amount / target : null;
   const completion = progress === null ? null : Math.round(progress * 100);
-  const targetLabel = target === undefined ? null : target ? `目标 ${formatAmount(target)} g` : '目标未设置';
+  const targetLabel = target ? `目标 ${formatAmount(target)} g` : '目标未设置';
   const spokenLabel = 'spokenLabel' in nutrient ? nutrient.spokenLabel : label;
   const amountLabel = amount === null ? '数据不全' : `${formatAmount(amount)} g`;
   const accessibilityLabel = [
@@ -63,16 +63,14 @@ function NutrientRing({ nutrient, amount, target }: {
           )}
         </Svg>
         <Icon size={17} color={ink} strokeWidth={1.8} />
-        {targetLabel !== null && (
-          <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.ringCompletion, { color: ink }]}>
-            {completion === null ? '—' : `${completion}%`}
-          </Text>
-        )}
+        <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.ringCompletion, { color: ink }]}>
+          {completion === null ? '—' : `${completion}%`}
+        </Text>
       </View>
       <View className="items-center">
         <Text style={styles.nutrientLabel}>{label}</Text>
         <Text style={styles.nutrientAmount}>{amountLabel}</Text>
-        {targetLabel !== null && <Text style={styles.goal}>{targetLabel}</Text>}
+        <Text style={styles.goal}>{targetLabel}</Text>
       </View>
     </View>
   );
@@ -107,7 +105,7 @@ export function NutritionCard({ intake, onGoalsPress }: {
               key={nutrient.key}
               nutrient={nutrient}
               amount={totals[nutrient.key]}
-              target={nutrient.key === 'fiberG' ? undefined : goals[nutrient.key]}
+              target={goals[nutrient.key]}
             />
           ))}
         </View>

@@ -22,7 +22,7 @@ export type Nutrition = {
 };
 
 export type NutritionGoals = {
-  [Key in Exclude<keyof Nutrition, 'fiberG'> | 'waterMl']: number | null;
+  [Key in keyof Nutrition | 'waterMl']: number | null;
 };
 
 export type CustomFoodInput = { name: string; per100g: Nutrition };
@@ -59,6 +59,7 @@ export const emptyGoals: NutritionGoals = {
   proteinG: null,
   carbG: null,
   fatG: null,
+  fiberG: null,
   waterMl: null,
 };
 
@@ -128,7 +129,7 @@ export function validateWaterVolume(volumeMl: number): void {
 }
 
 export function validateGoals(goals: NutritionGoals): void {
-  const values = [goals.kcal, goals.proteinG, goals.carbG, goals.fatG];
+  const values = [goals.kcal, goals.proteinG, goals.carbG, goals.fatG, goals.fiberG];
   if (values.some((value) => value !== null && (!Number.isFinite(value) || value < 0.01 || value > 10000))) {
     throw new Error('热量和营养目标须在 0.01 至 10000 之间。');
   }

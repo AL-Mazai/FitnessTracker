@@ -2,7 +2,7 @@ import { builtinExercises } from './workout-seed.ts';
 import { inTransaction } from './sqlite-types.ts';
 import type { NutritionDatabase } from './sqlite-types.ts';
 
-export const DATABASE_VERSION = 5;
+export const DATABASE_VERSION = 6;
 
 // SQLite generates the UUID on insert so every platform uses the same ID format.
 const uuidV4 = `
@@ -225,11 +225,18 @@ async function addWorkoutPlans(db: NutritionDatabase) {
   `);
 }
 
+async function addFiberGoal(db: NutritionDatabase) {
+  await db.execAsync(`
+    ALTER TABLE user_profile ADD COLUMN fiber_g_goal REAL CHECK (fiber_g_goal BETWEEN 0.01 AND 10000);
+    ALTER TABLE daily_energy_contexts ADD COLUMN fiber_g_goal REAL CHECK (fiber_g_goal BETWEEN 0.01 AND 10000);
+  `);
+}
+
 export async function initializeDatabase(db: NutritionDatabase, target = DATABASE_VERSION): Promise<void> {
   if (!Number.isInteger(target) || target < 1 || target > DATABASE_VERSION) throw new Error('不支持的数据库目标版本。');
   await db.execAsync('PRAGMA foreign_keys = ON');
 
-  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber, addBodyRecordsAndRemoveBuiltinFoods, addWorkoutPlans];
+  const migrations = [createNutritionTables, createWorkoutTables, addDietaryFiber, addBodyRecordsAndRemoveBuiltinFoods, addWorkoutPlans, addFiberGoal];
   await inTransaction(db, async () => {
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
     const version = row?.user_version;

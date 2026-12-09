@@ -59,15 +59,15 @@ const mealColumns = `
   fiber_g_per_100g_snapshot AS fiberBase
 `;
 
-const goalsColumns = 'kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, water_ml_goal';
+const goalsColumns = 'kcal_goal, protein_g_goal, carb_g_goal, fat_g_goal, fiber_g_goal, water_ml_goal';
 const goalsProjection = `
   kcal_goal AS kcal, protein_g_goal AS proteinG, carb_g_goal AS carbG,
-  fat_g_goal AS fatG, water_ml_goal AS waterMl
+  fat_g_goal AS fatG, fiber_g_goal AS fiberG, water_ml_goal AS waterMl
 `;
 const replaceGoals = `
   kcal_goal = excluded.kcal_goal, protein_g_goal = excluded.protein_g_goal,
   carb_g_goal = excluded.carb_g_goal, fat_g_goal = excluded.fat_g_goal,
-  water_ml_goal = excluded.water_ml_goal, updated_at_ms = excluded.updated_at_ms
+  fiber_g_goal = excluded.fiber_g_goal, water_ml_goal = excluded.water_ml_goal, updated_at_ms = excluded.updated_at_ms
 `;
 
 function nutritionValues({ kcal, proteinG, carbG, fatG, fiberG }: Nutrition) {
@@ -311,17 +311,17 @@ export function createNutritionRepository(
         const currentTime = now();
         if (localDate !== toLocalDateKey(currentTime)) throw new Error('请返回今天设置每日目标。');
         validateGoals(goals);
-        const { kcal, proteinG, carbG, fatG, waterMl } = goals;
-        const values = [kcal, proteinG, carbG, fatG, waterMl, currentTime.getTime()];
+        const { kcal, proteinG, carbG, fatG, fiberG, waterMl } = goals;
+        const values = [kcal, proteinG, carbG, fatG, fiberG, waterMl, currentTime.getTime()];
         await inTransaction(db, async () => {
           await db.runAsync(`
             INSERT INTO user_profile (id, ${goalsColumns}, updated_at_ms)
-            VALUES (1, ?, ?, ?, ?, ?, ?)
+            VALUES (1, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET ${replaceGoals}
           `, values);
           await db.runAsync(`
             INSERT INTO daily_energy_contexts (local_date, ${goalsColumns}, updated_at_ms)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(local_date) DO UPDATE SET ${replaceGoals}
           `, [localDate, ...values]);
           await onTodayChanged?.(db, localDate, currentTime.getTime());
