@@ -70,6 +70,7 @@ export default function StatisticsScreen() {
             : <ActivityIndicator accessibilityLabel="正在读取统计数据" color={colors.primary} />}
         </StatCard>
       )}
+      {category === 'meal' && metric === 'kcal' && <EnergyDeficitCard today={today} />}
     </FeatureScreen>
   );
 }
@@ -95,7 +96,6 @@ function StatisticsPanels({ data, range, category, metricKey, setMetric, bodyMet
             note={metric.value === 'fiberG' ? '无记录或有食物未标注膳食纤维的日期留空。' : '图表在无饮食记录的日期留空。'}
             action={data.meals.length === 0 ? <StatButton label="去记录饮食" tone="light" onPress={() => goRecord('meal')} /> : undefined}
           />
-          {metricKey === 'kcal' && <EnergyDeficitCard range={range} balances={data.energyBalances} />}
         </>
       ) : category === 'workout' ? (
         <WorkoutStatistics data={data} chartRange={chart.range} range={range} goRecord={() => goRecord('workout')} />

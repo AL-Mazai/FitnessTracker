@@ -13,6 +13,7 @@ import { createStatisticsRepository } from '../src/database/statistics-data.ts';
 import { createWorkoutRepository } from '../src/database/workout-data.ts';
 import { refreshBaselineSnapshot } from '../src/database/workout-profile-data.ts';
 import { emptyBodyMeasurements } from '../src/domain/body.ts';
+import { energyBalancePeriods, recentRange, shiftDay } from '../src/domain/statistics.ts';
 import { calculateEnergyBalance, makeWorkoutTiming } from '../src/domain/workout.ts';
 import type { WorkoutInput } from '../src/domain/workout.ts';
 import { adapter } from './sqlite-adapter.ts';
@@ -46,7 +47,8 @@ test('stats use meal snapshots, session estimates, local Mondays and distinct bo
   const nutrition = createNutritionRepository(run, now, refreshBaselineSnapshot);
   const training = createWorkoutRepository(run, now);
   const stats = createStatisticsRepository(run, now);
-  assert.deepEqual(await stats.getRange(range), { meals: [], workouts: [], weeks: [], bodyParts: [], body: [], energyBalances: [] });
+  assert.deepEqual(await stats.getRange(range), { meals: [], workouts: [], weeks: [], bodyParts: [], body: [] });
+  assert.deepEqual(await stats.getEnergyBalanceHistory(), []);
   const base = { kcal: 100, proteinG: 10, carbG: 9, fatG: 3, fiberG: 2 };
   const food = await nutrition.saveCustomFood({ name: '测试餐', per100g: base });
   await nutrition.saveMeal({ mealType: 'breakfast', localDate: friday, foodId: food.id, portionG: 50 });
@@ -109,7 +111,7 @@ test('energy statistics match home with saved historical baseline, current profi
   await training.saveProfile(profile);
   await nutrition.saveMeal({ mealType: 'breakfast', localDate: friday, foodId: food.id, portionG: 100 });
   await training.saveWorkout(workout(friday, '10:00', '11:00'));
-  assert.deepEqual((await stats.getRange({ start: friday, end: friday })).energyBalances, [{ day: friday, balanceKcal: null }]);
+  assert.deepEqual(await stats.getEnergyBalanceHistory(), [{ day: friday, balanceKcal: null }]);
   const unknownWorkout = (await training.getDailyWorkouts(friday)).sessions[0];
   await training.deleteWorkout(unknownWorkout.id);
   const fridaySummary = await training.getDailyWorkouts(friday);
@@ -122,15 +124,51 @@ test('energy statistics match home with saved historical baseline, current profi
   await db.runAsync('UPDATE daily_energy_contexts SET baseline_kcal = ? WHERE local_date = ?', [1000, today]);
 
   const todaySummary = await training.getDailyWorkouts(today);
-  assert.deepEqual((await stats.getRange(range)).energyBalances, [
-    { day: friday, balanceKcal: calculateEnergyBalance(200, fridaySummary).balanceKcal },
-    { day: saturday, balanceKcal: null },
+  assert.deepEqual(await stats.getEnergyBalanceHistory(), [
     { day: today, balanceKcal: calculateEnergyBalance(2100, todaySummary).balanceKcal },
+    { day: saturday, balanceKcal: null },
+    { day: friday, balanceKcal: calculateEnergyBalance(200, fridaySummary).balanceKcal },
   ]);
   assert.equal(fridaySummary.baselineKcal, (await training.getDailyWorkouts(friday)).baselineKcal);
   assert.equal(todaySummary.netKcal, 0);
   assert.notEqual(fridaySummary.netKcal, fridaySummary.grossKcal);
   assert.notEqual(todaySummary.baselineKcal, 1000);
+});
+
+test('energy history includes dates outside the chart and groups full weeks with partial coverage', async (t) => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const db = adapter(sqlite);
+  await initializeDatabase(db);
+  const run = createDatabaseRunner(async () => db);
+  const anchor = '2026-12-09';
+  let current = new Date(2026, 10, 29, 12);
+  const clock = () => current;
+  const nutrition = createNutritionRepository(run, clock, refreshBaselineSnapshot);
+  const training = createWorkoutRepository(run, clock);
+  const stats = createStatisticsRepository(run, clock);
+  await training.saveProfile(profile);
+  const food = await nutrition.saveCustomFood({
+    name: '测试餐', per100g: { kcal: 200, proteinG: 10, carbG: 25, fatG: 5, fiberG: null },
+  });
+  // 11 dates, including the Monday through Wednesday omitted by the recent chart.
+  for (let offset = -10; offset <= 0; offset += 1) {
+    current = new Date(2026, 11, 9 + offset, 12);
+    const day = shiftDay(anchor, offset);
+    await nutrition.saveMeal({ mealType: 'breakfast', localDate: day, foodId: food.id, portionG: 100 });
+    if (offset < 0) {
+      await db.runAsync('UPDATE daily_energy_contexts SET baseline_kcal = ? WHERE local_date = ?', [300, day]);
+    }
+  }
+  assert.equal((await stats.getRange(recentRange(anchor, 7))).meals.length, 7);
+  const history = await stats.getEnergyBalanceHistory();
+  assert.equal(history.length, 11);
+  assert.equal(history.at(-1)?.day, '2026-11-29');
+  const weeks = energyBalancePeriods(history, 'week');
+  assert.deepEqual(weeks[1], { start: '2026-11-30', end: '2026-12-06', balanceKcal: -700, estimatedDays: 7, calendarDays: 7 });
+  assert.deepEqual(weeks[0], {
+    start: '2026-12-07', end: '2026-12-13', balanceKcal: history[0].balanceKcal! - 200, estimatedDays: 3, calendarDays: 7,
+  });
 });
 
 test('weight CRUD persists by date and refreshes today’s baseline while retaining historical estimates', async (t) => {

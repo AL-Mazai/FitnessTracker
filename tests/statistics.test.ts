@@ -37,28 +37,28 @@ test('trend data distinguishes measured zero, no entry, and missing estimate', (
 });
 
 test('energy deficits and surpluses offset within local weeks and months, tracking available days', () => {
-  const range = { start: '2024-12-28', end: '2025-01-06' };
   const days = [
-    { day: '2024-12-27', balanceKcal: -1000 },
     { day: '2024-12-29', balanceKcal: null },
     { day: '2024-12-31', balanceKcal: -375.5 },
     { day: '2025-01-01', balanceKcal: 100.25 },
     { day: '2025-01-05', balanceKcal: 0 },
     { day: '2025-01-06', balanceKcal: null },
   ];
-  assert.equal(energyBalancePeriods(range, days, 'day').length, 5);
-  assert.deepEqual(energyBalancePeriods(range, days, 'week'), [
-    { start: '2025-01-06', end: '2025-01-06', balanceKcal: null, estimatedDays: 0, calendarDays: 1 },
+  assert.deepEqual(energyBalancePeriods(days, 'day').map(({ start }) => start), [
+    '2025-01-06', '2025-01-05', '2025-01-01', '2024-12-31', '2024-12-29',
+  ]);
+  assert.deepEqual(energyBalancePeriods(days, 'week'), [
+    { start: '2025-01-06', end: '2025-01-12', balanceKcal: null, estimatedDays: 0, calendarDays: 7 },
     { start: '2024-12-30', end: '2025-01-05', balanceKcal: -275.25, estimatedDays: 3, calendarDays: 7 },
-    { start: '2024-12-28', end: '2024-12-29', balanceKcal: null, estimatedDays: 0, calendarDays: 2 },
+    { start: '2024-12-23', end: '2024-12-29', balanceKcal: null, estimatedDays: 0, calendarDays: 7 },
   ]);
-  assert.deepEqual(energyBalancePeriods(range, days, 'month'), [
-    { start: '2025-01-01', end: '2025-01-06', balanceKcal: 100.25, estimatedDays: 2, calendarDays: 6 },
-    { start: '2024-12-28', end: '2024-12-31', balanceKcal: -375.5, estimatedDays: 1, calendarDays: 4 },
+  assert.deepEqual(energyBalancePeriods(days, 'month'), [
+    { start: '2025-01-01', end: '2025-01-31', balanceKcal: 100.25, estimatedDays: 2, calendarDays: 31 },
+    { start: '2024-12-01', end: '2024-12-31', balanceKcal: -375.5, estimatedDays: 1, calendarDays: 31 },
   ]);
-  assert.deepEqual(energyBalancePeriods({ start: '2024-02-26', end: '2024-03-01' }, [
+  assert.deepEqual(energyBalancePeriods([
     { day: '2024-02-29', balanceKcal: 0 },
   ], 'month'), [
-    { start: '2024-02-26', end: '2024-02-29', balanceKcal: 0, estimatedDays: 1, calendarDays: 4 },
+    { start: '2024-02-01', end: '2024-02-29', balanceKcal: 0, estimatedDays: 1, calendarDays: 29 },
   ]);
 });

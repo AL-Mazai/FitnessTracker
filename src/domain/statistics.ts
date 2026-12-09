@@ -17,7 +17,6 @@ export type Statistics = {
   weeks: WeeklySessions[];
   bodyParts: BodyPartFrequency[];
   body: BodyRecord[];
-  energyBalances: DailyEnergyBalance[];
 };
 
 export type TrendPoint = { day: string; value: number | null; missing?: 'estimate' | 'fiber' };
@@ -49,10 +48,9 @@ export function mondayOf(day: string): string {
   return toLocalDateKey(shiftLocalDay(date, -((date.getDay() + 6) % 7)));
 }
 
-export function energyBalancePeriods(range: DateRange, rows: DailyEnergyBalance[], period: EnergyPeriod): EnergyBalancePeriod[] {
+export function energyBalancePeriods(rows: DailyEnergyBalance[], period: EnergyPeriod): EnergyBalancePeriod[] {
   const groups = new Map<string, EnergyBalancePeriod>();
   for (const { day, balanceKcal } of rows) {
-    if (day < range.start || day > range.end) continue;
     const monthStart = `${day.slice(0, 7)}-01`;
     const start = period === 'week' ? mondayOf(day) : period === 'month' ? monthStart : day;
     let group = groups.get(start);
@@ -60,9 +58,7 @@ export function energyBalancePeriods(range: DateRange, rows: DailyEnergyBalance[
       const end = period === 'week' ? shiftDay(start, 6) : period === 'month'
         ? toLocalDateKey(shiftLocalDay(localMonthStart(parseLocalDateKey(monthStart)!, 1), -1))
         : start;
-      const first = start < range.start ? range.start : start;
-      const last = end > range.end ? range.end : end;
-      group = { start: first, end: last, balanceKcal: null, estimatedDays: 0, calendarDays: dayDistance(first, last) + 1 };
+      group = { start, end, balanceKcal: null, estimatedDays: 0, calendarDays: dayDistance(start, end) + 1 };
       groups.set(start, group);
     }
     if (balanceKcal !== null) {
