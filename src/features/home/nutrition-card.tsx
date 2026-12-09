@@ -1,4 +1,4 @@
-import { Bean, Flame, Wheat } from 'lucide-react-native';
+import { Bean, Flame, Leaf, Wheat } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -8,37 +8,42 @@ import { colors } from '../../theme/colors';
 import { HomePanel } from './home-panel';
 
 const nutrients = [
-  { key: 'proteinG', label: '蛋白质', unit: 'g', tint: '#BEE9D4', ink: '#27654E', Icon: Bean },
-  { key: 'carbG', label: '碳水', spokenLabel: '碳水化合物', unit: 'g', tint: '#F8DCA5', ink: '#845A16', Icon: Wheat },
-  { key: 'fatG', label: '脂肪', unit: 'g', tint: '#F1CBDB', ink: '#8D3F5C', Icon: Flame },
+  { key: 'proteinG', label: '蛋白质', tint: '#BEE9D4', ink: '#27654E', Icon: Bean },
+  { key: 'carbG', label: '碳水', spokenLabel: '碳水化合物', tint: '#F8DCA5', ink: '#845A16', Icon: Wheat },
+  { key: 'fatG', label: '脂肪', tint: '#F1CBDB', ink: '#8D3F5C', Icon: Flame },
+  { key: 'fiberG', label: '膳食纤维', tint: '#D9D3F4', ink: '#5F4E92', Icon: Leaf },
 ] as const;
 
 type Nutrient = (typeof nutrients)[number];
-type Measure = {
-  amount: number;
-  target: number | null;
-};
 
 const circumference = 2 * Math.PI * 29;
 
-function NutrientRing({ nutrient, measure }: { nutrient: Nutrient; measure: Measure }) {
-  const { label, unit, tint, ink, Icon } = nutrient;
-  const { amount, target } = measure;
-  const progress = target ? amount / target : null;
+function NutrientRing({ nutrient, amount, target }: {
+  nutrient: Nutrient;
+  amount: number | null;
+  target?: number | null;
+}) {
+  const { label, tint, ink, Icon } = nutrient;
+  const progress = target && amount !== null ? amount / target : null;
   const completion = progress === null ? null : Math.round(progress * 100);
-  const targetLabel = target ? `目标 ${formatAmount(target)} ${unit}` : '目标未设置';
+  const targetLabel = target === undefined ? null : target ? `目标 ${formatAmount(target)} g` : '目标未设置';
   const spokenLabel = 'spokenLabel' in nutrient ? nutrient.spokenLabel : label;
-  const amountLabel = `${formatAmount(amount)} ${unit}`;
+  const amountLabel = amount === null ? '数据不全' : `${formatAmount(amount)} g`;
+  const accessibilityLabel = [
+    `${spokenLabel} ${amountLabel}`,
+    targetLabel,
+    completion === null ? null : `完成 ${completion}%`,
+  ].filter(Boolean).join('，');
 
   return (
     <View
       accessible
-      accessibilityLabel={`${spokenLabel} ${amountLabel}，${targetLabel}${completion === null ? '' : `，完成 ${completion}%`}`}
+      accessibilityLabel={accessibilityLabel}
       className="flex-1 items-center gap-2"
       style={styles.nutrient}
     >
       <View className="items-center justify-center" style={styles.ring}>
-        <Svg width={64} height={64} viewBox="0 0 64 64" style={StyleSheet.absoluteFill}>
+        <Svg width="100%" height="100%" viewBox="0 0 64 64" style={StyleSheet.absoluteFill}>
           <Circle cx={32} cy={32} r={29} stroke={tint} strokeWidth={4} fill="none" />
           {progress !== null && progress > 0 && (
             <Circle
@@ -58,14 +63,16 @@ function NutrientRing({ nutrient, measure }: { nutrient: Nutrient; measure: Meas
           )}
         </Svg>
         <Icon size={17} color={ink} strokeWidth={1.8} />
-        <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.ringCompletion, { color: ink }]}>
-          {completion === null ? '—' : `${completion}%`}
-        </Text>
+        {targetLabel !== null && (
+          <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.ringCompletion, { color: ink }]}>
+            {completion === null ? '—' : `${completion}%`}
+          </Text>
+        )}
       </View>
       <View className="items-center">
         <Text style={styles.nutrientLabel}>{label}</Text>
         <Text style={styles.nutrientAmount}>{amountLabel}</Text>
-        <Text style={styles.goal}>{targetLabel}</Text>
+        {targetLabel !== null && <Text style={styles.goal}>{targetLabel}</Text>}
       </View>
     </View>
   );
@@ -96,8 +103,12 @@ export function NutritionCard({ intake, onGoalsPress }: {
         </View>
         <View className="flex-row gap-1">
           {nutrients.map((nutrient) => (
-            <NutrientRing key={nutrient.key} nutrient={nutrient}
-              measure={{ amount: totals[nutrient.key], target: goals[nutrient.key] }} />
+            <NutrientRing
+              key={nutrient.key}
+              nutrient={nutrient}
+              amount={totals[nutrient.key]}
+              target={nutrient.key === 'fiberG' ? undefined : goals[nutrient.key]}
+            />
           ))}
         </View>
         <View className="border-t border-border pt-3">
@@ -129,7 +140,7 @@ const styles = StyleSheet.create({
   caloriesUnit: { fontSize: 13, fontWeight: '600', color: colors.muted },
   caloriesGoal: { color: colors.muted, fontSize: 12, flexShrink: 1 },
   nutrient: { minWidth: 0 },
-  ring: { width: 64, height: 64 },
+  ring: { width: '100%', maxWidth: 64, aspectRatio: 1 },
   ringCompletion: { maxWidth: 47, fontSize: 10, fontWeight: '700', fontVariant: ['tabular-nums'] },
   nutrientLabel: { color: colors.text, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   nutrientAmount: {
