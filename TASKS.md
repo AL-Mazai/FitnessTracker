@@ -80,7 +80,7 @@
 3. 在 `android/` 中运行 `.\gradlew.bat :app:assembleRelease "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a"`。本机 Windows 构建使用了较短的 CMake 中间目录 `build/c`、`CMAKE_OBJECT_PATH_MAX=250` 和最多两个并行 C++ 编译任务。
 4. 用本地发布密钥重新签名 `android/app/build/outputs/apk/release/app-release.apk`，并保留同一密钥供后续覆盖安装。通过 `apksigner verify --verbose`、`zipalign -c -P 16 4` 和 `aapt dump badging` 核对产物。
 
-当前发布包为 `build/FitnessTracker-0.1.12-android-arm64.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），适用于 ARM64 设备。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
+当前发布包为 `build/FitnessTracker-0.1.13-android-arm64.apk`。应用 ID 为 `com.fitnesstracker.app`，最低系统版本为 Android 7.0（API 24），适用于 ARM64 设备。安装后可在飞行模式下打开应用、添加一条饮食记录，再关闭并重新打开应用以检查记录是否保留。
 
 - [x] 0.1.1 将应用显示名改为「猛男一号」，使用用户提供的图片生成传统与自适应桌面图标。已核验 APK 中的中文名称、图标资源、版本号和与 0.1.0 一致的签名证书。
 - [x] 修复本地网页预览的 NativeWind 主题初始化错误，验证首页可打开。类型检查、ESLint 和 26 项自动测试通过。
@@ -133,3 +133,7 @@
 - [x] 通过 TypeScript、ESLint 和上海、纽约时区下各 40 项测试。320 px 网页复现 0.1.11 问题，并验证多个动作独立收起、退出后重开、收起后保存和套用计划。
 - [x] 0.1.12 ARM64 APK（版本代码 13）通过签名、对齐、应用入口及内嵌包校验，签名证书与 0.1.11 一致。
 - [ ] Android 实机覆盖安装后核对已有训练计划的逐组展开和收起。
+- [x] 训练计划中的力量动作收起后统一显示首组重量、总组数和首组次数。已有独立组次时，修改收起状态的重量或次数只更新首组。通过逐组面板增删组次。
+- [x] 通过 TypeScript、ESLint 和上海、纽约时区下各 40 项测试。320 px 网页验证三栏对齐、两类动作独立收起、首组编辑、退出重开、保存及套用计划。
+- [x] 0.1.13 ARM64 APK（版本代码 14）通过签名、对齐和内嵌包校验，签名证书与 0.1.12 一致。
+- [ ] Android 实机覆盖安装后核对力量动作的统一三栏布局。

@@ -56,6 +56,18 @@ export function WorkoutMovementForm({ draft, onChange, onRemove, disabled }: {
 }) {
   const { strength, duration, name, category } = draft;
   const changeStrength = (value: StrengthDraft) => onChange({ ...draft, strength: value });
+  const firstSet = strength?.mode === 'individual' ? strength.rows[0] : strength;
+  const groupCount = strength?.mode === 'individual' ? String(strength.rows.length) : strength?.count;
+
+  function changeSet(rowKey: number, patch: Partial<SetFields>) {
+    if (strength?.mode !== 'individual') return;
+    changeStrength({ ...strength, rows: strength.rows.map((row) => row.key === rowKey ? { ...row, ...patch } : row) });
+  }
+
+  function changeCompactSet(patch: Partial<SetFields>) {
+    if (strength?.mode === 'uniform') changeStrength({ ...strength, ...patch });
+    else if (strength?.rows[0]) changeSet(strength.rows[0].key, patch);
+  }
 
   return (
     <WorkoutPanel>
@@ -73,39 +85,36 @@ export function WorkoutMovementForm({ draft, onChange, onRemove, disabled }: {
         <WorkoutField label="原动作时长（分钟，可选）" value={duration} onChange={(value) => onChange({ ...draft, duration: value })}
           maxLength={12} keyboardType="decimal-pad" disabled={disabled} />
       )}
+      {strength && (strength.mode === 'uniform' || !strength.expanded) && (
+        <View className="flex-row gap-2">
+          <View className="flex-1"><WorkoutField label="首组重量 kg" value={firstSet?.weight ?? ''} onChange={(weight) => changeCompactSet({ weight })}
+            maxLength={12} keyboardType="decimal-pad" placeholder="0" disabled={disabled || !firstSet} /></View>
+          <View className="flex-1"><WorkoutField label="组数" value={groupCount ?? ''} onChange={(count) => {
+            if (strength.mode === 'uniform') changeStrength({ ...strength, count });
+          }} maxLength={3} keyboardType="number-pad" disabled={disabled || strength.mode === 'individual'} /></View>
+          <View className="flex-1"><WorkoutField label="首组次数" value={firstSet?.reps ?? ''} onChange={(reps) => changeCompactSet({ reps })}
+            maxLength={4} keyboardType="number-pad" placeholder="10" disabled={disabled || !firstSet} /></View>
+        </View>
+      )}
       {strength?.mode === 'uniform' && (
-        <>
-          <View className="flex-row gap-2">
-            <View className="flex-1"><WorkoutField label="重量 kg" value={strength.weight} onChange={(weight) => changeStrength({ ...strength, weight })}
-              maxLength={12} keyboardType="decimal-pad" placeholder="0" disabled={disabled} /></View>
-            <View className="flex-1"><WorkoutField label="组数" value={strength.count} onChange={(count) => changeStrength({ ...strength, count })}
-              maxLength={3} keyboardType="number-pad" disabled={disabled} /></View>
-            <View className="flex-1"><WorkoutField label="每组次数" value={strength.reps} onChange={(reps) => changeStrength({ ...strength, reps })}
-              maxLength={4} keyboardType="number-pad" placeholder="10" disabled={disabled} /></View>
-          </View>
-          <WorkoutAction label="逐组调整" tone="secondary" expanded={false} disabled={disabled || !canExpand(strength)} onPress={() => {
-            changeStrength({ mode: 'individual', rows: uniformSets(strength).map((set, index) => ({ key: index, ...fields(set) })), expanded: true });
-          }} />
-        </>
+        <WorkoutAction label="逐组调整" tone="secondary" expanded={false} disabled={disabled || !canExpand(strength)} onPress={() => {
+          changeStrength({ mode: 'individual', rows: uniformSets(strength).map((set, index) => ({ key: index, ...fields(set) })), expanded: true });
+        }} />
       )}
       {strength?.mode === 'individual' && (
-        <>
-          {!strength.expanded && <Text className="text-sm text-muted">共 {strength.rows.length} 组</Text>}
-          <WorkoutAction label={strength.expanded ? '收起组次' : '逐组调整'} tone="secondary" expanded={strength.expanded}
-            disabled={disabled} onPress={() => changeStrength({ ...strength, expanded: !strength.expanded })} />
-        </>
+        <WorkoutAction label={strength.expanded ? '收起组次' : '逐组调整'} tone="secondary" expanded={strength.expanded}
+          disabled={disabled} onPress={() => changeStrength({ ...strength, expanded: !strength.expanded })} />
       )}
       {strength?.mode === 'individual' && strength.expanded && (
         <>
           {strength.rows.map((row, index) => {
-            const changeRow = (patch: Partial<SetFields>) => changeStrength({ ...strength, rows: strength.rows.map((item) => item.key === row.key ? { ...item, ...patch } : item) });
             return (
               <View key={row.key} className="flex-row items-end gap-2">
                 <Text className="pb-3 text-xs text-muted">{index + 1} 组</Text>
                 <View className="flex-1"><WorkoutField label="重量 kg" accessibilityLabel={`第 ${index + 1} 组重量`} value={row.weight}
-                  onChange={(weight) => changeRow({ weight })} maxLength={12} keyboardType="decimal-pad" disabled={disabled} /></View>
+                  onChange={(weight) => changeSet(row.key, { weight })} maxLength={12} keyboardType="decimal-pad" disabled={disabled} /></View>
                 <View className="flex-1"><WorkoutField label="次数" accessibilityLabel={`第 ${index + 1} 组次数`} value={row.reps}
-                  onChange={(reps) => changeRow({ reps })} maxLength={4} keyboardType="number-pad" disabled={disabled} /></View>
+                  onChange={(reps) => changeSet(row.key, { reps })} maxLength={4} keyboardType="number-pad" disabled={disabled} /></View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`删除第 ${index + 1} 组`} className="h-12 w-11 items-center justify-center" disabled={disabled}
                   onPress={() => changeStrength({ ...strength, rows: strength.rows.filter(({ key }) => key !== row.key) })}>
                   <Trash2 size={17} color="#92372A" />
