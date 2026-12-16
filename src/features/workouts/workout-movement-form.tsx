@@ -8,7 +8,7 @@ import { WorkoutAction, WorkoutField, WorkoutPanel } from './workout-controls';
 
 type SetFields = { weight: string; reps: string };
 type SetRow = SetFields & { key: number };
-type StrengthDraft = ({ mode: 'uniform'; count: string } & SetFields) | { mode: 'individual'; rows: SetRow[] };
+type StrengthDraft = ({ mode: 'uniform'; count: string } & SetFields) | { mode: 'individual'; rows: SetRow[]; expanded: boolean };
 export type MovementDraft = Omit<WorkoutExercise, 'durationS' | 'sets'> & {
   key: number;
   duration: string | null;
@@ -33,7 +33,7 @@ export function makeMovementDraft({ sets, durationS, ...movement }: WorkoutExerc
   if (sets.length || movement.category !== 'cardio') {
     strength = !first || (sets.length <= maxWorkoutSetCount && sets.every((set) => set.weightKg === first.weightKg && set.reps === first.reps))
       ? { mode: 'uniform', count: String(sets.length || 1), ...(first ? fields(first) : { weight: '', reps: '' }) }
-      : { mode: 'individual', rows: sets.map((set, index) => ({ key: index, ...fields(set) })) };
+      : { mode: 'individual', rows: sets.map((set, index) => ({ key: index, ...fields(set) })), expanded: false };
   }
   return { ...movement, key, duration: durationS === null ? null : formatDecimalInput(durationS / 60), strength };
 }
@@ -83,12 +83,19 @@ export function WorkoutMovementForm({ draft, onChange, onRemove, disabled }: {
             <View className="flex-1"><WorkoutField label="每组次数" value={strength.reps} onChange={(reps) => changeStrength({ ...strength, reps })}
               maxLength={4} keyboardType="number-pad" placeholder="10" disabled={disabled} /></View>
           </View>
-          <WorkoutAction label="逐组调整" tone="secondary" disabled={disabled || !canExpand(strength)} onPress={() => {
-            changeStrength({ mode: 'individual', rows: uniformSets(strength).map((set, index) => ({ key: index, ...fields(set) })) });
+          <WorkoutAction label="逐组调整" tone="secondary" expanded={false} disabled={disabled || !canExpand(strength)} onPress={() => {
+            changeStrength({ mode: 'individual', rows: uniformSets(strength).map((set, index) => ({ key: index, ...fields(set) })), expanded: true });
           }} />
         </>
       )}
       {strength?.mode === 'individual' && (
+        <>
+          {!strength.expanded && <Text className="text-sm text-muted">共 {strength.rows.length} 组</Text>}
+          <WorkoutAction label={strength.expanded ? '收起组次' : '逐组调整'} tone="secondary" expanded={strength.expanded}
+            disabled={disabled} onPress={() => changeStrength({ ...strength, expanded: !strength.expanded })} />
+        </>
+      )}
+      {strength?.mode === 'individual' && strength.expanded && (
         <>
           {strength.rows.map((row, index) => {
             const changeRow = (patch: Partial<SetFields>) => changeStrength({ ...strength, rows: strength.rows.map((item) => item.key === row.key ? { ...item, ...patch } : item) });

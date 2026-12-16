@@ -15,10 +15,11 @@ export function WorkoutPanel({ children }: { children: ReactNode }) {
   return <View className="gap-3 rounded-card border border-border bg-surface p-4">{children}</View>;
 }
 
-export function WorkoutAction({ label, onPress, disabled, tone = 'primary', icon: Icon }: {
+export function WorkoutAction({ label, onPress, disabled, expanded, tone = 'primary', icon: Icon }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  expanded?: boolean;
   tone?: keyof typeof actionStyles;
   icon?: LucideIcon;
 }) {
@@ -28,6 +29,7 @@ export function WorkoutAction({ label, onPress, disabled, tone = 'primary', icon
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
+      aria-expanded={expanded}
       onPress={onPress}
       disabled={disabled}
       className={`min-h-[48px] flex-row items-center justify-center gap-2 rounded-control px-3 py-2 ${style.background}`}
